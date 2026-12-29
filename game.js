@@ -8,6 +8,7 @@
   const beatBar = document.getElementById('beat-bar');
   const startScreen = document.getElementById('start-screen');
   const pauseScreen = document.getElementById('pause-screen');
+  const victoryScreen = document.getElementById('victory-screen');
   const gameoverScreen = document.getElementById('gameover-screen');
 
   const scoreVal = document.getElementById('score-val');
@@ -30,7 +31,16 @@
   const menuPauseBtn = document.getElementById('menu-pause-btn');
   const retryBtn = document.getElementById('retry-btn');
   const menuBtn = document.getElementById('menu-btn');
+  const nextLevelBtn = document.getElementById('next-level-btn');
+  const vicMenuBtn = document.getElementById('vic-menu-btn');
   const muteBtn = document.getElementById('mute-btn');
+
+  const victoryMsg = document.getElementById('victory-msg');
+  const victoryScore = document.getElementById('victory-score');
+  const vicBest = document.getElementById('vic-best');
+  const vicCombo = document.getElementById('vic-combo');
+  const vicPerfects = document.getElementById('vic-perfects');
+  const vicOrbs = document.getElementById('vic-orbs');
 
   const goScore = document.getElementById('gameover-score');
   const goBest = document.getElementById('go-best');
@@ -319,8 +329,25 @@
       });
     });
 
-    nextSpawnX = 3090;
-    lastPlatY = groundY - 75;
+    // Finish Platform right after the Guided Challenges
+    const finishX = 3090;
+    const finishY = groundY - 65;
+    platforms.push({
+      x: finishX,
+      y: finishY,
+      w: 360,
+      h: 44,
+      color: '#ffd166',
+      pulseOffset: 0,
+      beatParity: 0,
+      moveAmp: 0,
+      swayAmp: 0,
+      isFinish: true,
+      rhythmTag: '★ FINISH ★'
+    });
+
+    nextSpawnX = finishX + 460;
+    lastPlatY = finishY;
     while (nextSpawnX < width + 1200) {
       spawnChunk();
     }
@@ -598,6 +625,44 @@
     }
   }
 
+  function winLevel() {
+    if (state === 'victory') return;
+    state = 'victory';
+    audio.playPerfect();
+    spawnShockwave(player.x + player.size / 2, player.y + player.size / 2, '#ffd166', 160);
+    spawnParticles(player.x + player.size / 2, player.y, '#ffd166', 28, 340);
+    spawnParticles(player.x + player.size / 2, player.y, '#06d6a0', 22, 300);
+
+    score += 500;
+    if (score >= bestScore) {
+      bestScore = score;
+      localStorage.setItem('tempo_jumper_best', String(bestScore));
+    }
+
+    const track = getTrack();
+    const isLast = selectedTrack === TRACKS.length - 1;
+    victoryMsg.textContent = isLast
+      ? `You mastered ${track.name} and beat all levels!`
+      : `Awesome rhythm! You cleared ${track.name}!`;
+    nextLevelBtn.textContent = isLast ? 'PLAY AGAIN' : 'NEXT LEVEL';
+
+    victoryScore.textContent = score;
+    vicBest.textContent = bestScore;
+    vicCombo.textContent = maxCombo;
+    vicPerfects.textContent = perfects;
+    vicOrbs.textContent = orbsCollected;
+
+    hud.classList.add('hidden');
+    beatBar.classList.add('hidden');
+    victoryScreen.classList.remove('hidden');
+  }
+
+  function startNextLevel() {
+    selectedTrack = (selectedTrack + 1) % TRACKS.length;
+    trackButtons.forEach((b, i) => b.classList.toggle('active', i === selectedTrack));
+    startGame();
+  }
+
   function endGame() {
     if (state === 'gameover') return;
     state = 'gameover';
@@ -623,6 +688,7 @@
 
   function startGame() {
     startScreen.classList.add('hidden');
+    victoryScreen.classList.add('hidden');
     gameoverScreen.classList.add('hidden');
     pauseScreen.classList.add('hidden');
     hud.classList.remove('hidden');
@@ -647,6 +713,7 @@
     hud.classList.add('hidden');
     beatBar.classList.add('hidden');
     pauseScreen.classList.add('hidden');
+    victoryScreen.classList.add('hidden');
     gameoverScreen.classList.add('hidden');
     startScreen.classList.remove('hidden');
   }
@@ -821,6 +888,12 @@
           player.doubleFlip = 0;
           spawnParticles(player.x + player.size / 2, py, plat.color, 8, 150);
           spawnParticles(player.x + player.size / 2, py, '#ffffff', 5, 110);
+
+          // Trigger victory when landing on the finish platform
+          if (plat.isFinish) {
+            winLevel();
+            return;
+          }
 
           // Award points whenever the player lands on a new platform
           if (!plat.visited) {
@@ -1328,6 +1401,33 @@
         ctx.fill();
       }
 
+      // Finish archway banner on the finish platform
+      if (plat.isFinish) {
+        ctx.save();
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 6;
+        ctx.shadowColor = '#ffd166';
+        ctx.shadowBlur = 22;
+        ctx.beginPath();
+        ctx.moveTo(sx + 60, py);
+        ctx.lineTo(sx + 60, py - 115);
+        ctx.moveTo(sx + plat.w - 60, py);
+        ctx.lineTo(sx + plat.w - 60, py - 115);
+        ctx.stroke();
+
+        // Checkered flag strip across arch
+        const bannerW = plat.w - 120;
+        const sq = 16;
+        for (let bx = 0; bx < bannerW; bx += sq) {
+          const isGold = Math.floor(bx / sq) % 2 === 0;
+          ctx.fillStyle = isGold ? '#ffd166' : '#141132';
+          ctx.fillRect(sx + 60 + bx, py - 120, Math.min(sq, bannerW - bx), 18);
+          ctx.fillStyle = isGold ? '#141132' : '#ffd166';
+          ctx.fillRect(sx + 60 + bx, py - 102, Math.min(sq, bannerW - bx), 18);
+        }
+        ctx.restore();
+      }
+
       // Guided rhythm tag badge beneath rhythm-changing platforms
       if (plat.rhythmTag) {
         ctx.save();
@@ -1505,6 +1605,8 @@
   resumeBtn.addEventListener('click', togglePause);
   menuBtn.addEventListener('click', backToMenu);
   menuPauseBtn.addEventListener('click', backToMenu);
+  nextLevelBtn.addEventListener('click', startNextLevel);
+  vicMenuBtn.addEventListener('click', backToMenu);
 
   muteBtn.addEventListener('click', () => {
     const muted = audio.toggleMute();

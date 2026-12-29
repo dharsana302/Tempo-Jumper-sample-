@@ -109,6 +109,41 @@
       </div>
     </div>
 
+    <!-- Victory Overlay -->
+    <div id="victory-screen" class="overlay hidden">
+      <div class="card compact">
+        <div class="title-badge" style="color:#06d6a0; border-color:rgba(6,214,160,0.45);">VICTORY!</div>
+        <h2 class="overlay-title" id="victory-title">LEVEL COMPLETE</h2>
+        <p class="subtitle" id="victory-msg" style="margin-bottom:14px;">Amazing rhythm! You reached the finish platform.</p>
+        <div class="stat-box" style="margin-bottom:14px; background:rgba(6,214,160,0.12); border-color:rgba(6,214,160,0.35);">
+          <span class="stat-label">FINAL SCORE</span>
+          <span class="stat-num" id="victory-score" style="font-size:32px; color:#ffd166;">0</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">BEST</span>
+            <span class="stat-num" id="vic-best">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">MAX COMBO</span>
+            <span class="stat-num" id="vic-combo">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">PERFECTS</span>
+            <span class="stat-num" id="vic-perfects">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">ORBS</span>
+            <span class="stat-num" id="vic-orbs">0</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="next-level-btn" class="primary-btn">NEXT LEVEL</button>
+          <button id="vic-menu-btn" class="secondary-btn">TRACKS</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Game Over Overlay -->
     <div id="gameover-screen" class="overlay hidden">
       <div class="card compact">
