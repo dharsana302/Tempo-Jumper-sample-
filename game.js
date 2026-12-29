@@ -527,12 +527,23 @@
       orbs.push({ x: x + highOffset + highW * 0.35, y: midY - 50, r: 13, collected: false, phase: 1.1 });
       orbs.push({ x: x + highOffset + highW * 0.72, y: midY - 50, r: 13, collected: false, phase: 1.9 });
 
-      // Follow-up floating island
+      // Follow-up floating island (temporary disappearing platform!)
       const fX = x + Math.max(lowW, highOffset + highW) + 95 + Math.random() * 75;
       const fY = Math.max(minY, Math.min(maxY, (lowY + midY) * 0.5 + (Math.random() - 0.5) * 90));
-      const fW = 135 + Math.random() * 75;
-      const fColor = track.platformColors[(selectedTrack + 1) % track.platformColors.length];
-      platforms.push({ x: fX, y: fY, w: fW, h: 30, color: fColor, pulseOffset: 0.5, beatParity: 1, moveAmp: 18, swayAmp: 18 });
+      const fW = 145 + Math.random() * 70;
+      platforms.push({
+        x: fX,
+        y: fY,
+        w: fW,
+        h: 30,
+        color: '#ff9e00',
+        pulseOffset: 0.5,
+        beatParity: 1,
+        moveAmp: 12,
+        swayAmp: 0,
+        crumbleDuration: 1.15,
+        rhythmTag: 'TEMP!'
+      });
       orbs.push({ x: fX + fW * 0.5, y: fY - 55, r: 13, collected: false, phase: 2.5 });
 
       lastPlatY = fY;
@@ -812,6 +823,10 @@
   }
 
   function getPlatformVisibility(plat) {
+    // Temporary crumbling platforms (disappear shortly after player lands on them)
+    if (plat.crumbled) {
+      return { solid: false, alpha: 0.14, warning: false };
+    }
     // Switch-controlled platforms
     if (plat.switchGroup) {
       const isOn = !!switchStates[plat.switchGroup];
@@ -1016,6 +1031,12 @@
         }
         player.y = py - player.size;
         player.vy = 0;
+        // Start crumble countdown when landing on a temporary platform
+        if (plat.crumbleDuration && plat.crumbleTimer === undefined) {
+          plat.crumbleTimer = plat.crumbleDuration;
+          showJudgment('HURRY! PLATFORM FADING!', '#ff9e00');
+        }
+
         if (!player.grounded) {
           player.squashX = 1.3;
           player.squashY = 0.72;
@@ -1144,6 +1165,19 @@
           spawnParticles(sx, sy - 14, nextState ? '#00f5d4' : '#ff6b6b', 14, 240);
           showJudgment(nextState ? `SWITCH [${sw.group}] ON! -${SWITCH_COST}%` : `SWITCH [${sw.group}] OFF! -${SWITCH_COST}%`, nextState ? '#00f5d4' : '#ff6b6b');
           updateHUD();
+        }
+      }
+    }
+
+    // Update temporary platforms countdown
+    for (const plat of platforms) {
+      if (plat.crumbleTimer !== undefined && !plat.crumbled) {
+        plat.crumbleTimer -= dt;
+        if (plat.crumbleTimer <= 0) {
+          plat.crumbled = true;
+          const sx = getPlatformX(plat);
+          const py = getPlatformY(plat);
+          spawnParticles(sx + plat.w / 2, py + plat.h / 2, '#ff9e00', 18, 220);
         }
       }
     }
@@ -1535,7 +1569,7 @@
       const sx = getPlatformX(plat);
       if (sx + plat.w < -40 || sx > width + 40) continue;
 
-      const py = getPlatformY(plat);
+      const py = getPlatformY(plat) + (plat.crumbleTimer !== undefined && !plat.crumbled ? Math.sin(elapsedTime * 55) * 2.5 : 0);
       const vis = getPlatformVisibility(plat);
 
       // Draw glowing horizontal rail showing full beat-synchronized sway range
@@ -1583,9 +1617,14 @@
       ctx.fill();
       ctx.restore();
 
-      // Bright top neon strip
+      // Bright top neon strip (or shrinking countdown bar for crumbling platforms)
       ctx.fillStyle = plat.color;
-      drawRoundedRect(sx, py, plat.w, 10, 6);
+      if (plat.crumbleDuration && plat.crumbleTimer !== undefined && !plat.crumbled) {
+        const ratio = Math.max(0, plat.crumbleTimer / plat.crumbleDuration);
+        drawRoundedRect(sx, py, plat.w * ratio, 10, 6);
+      } else {
+        drawRoundedRect(sx, py, plat.w, 10, 6);
+      }
       ctx.fill();
 
       // Subtle glossy highlight border
