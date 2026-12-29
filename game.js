@@ -307,7 +307,7 @@
     if (pattern < 0.28) {
       // Standard platform with optional spike in the middle + arc of orbs
       const w = 260 + Math.random() * 190;
-      platforms.push({ x, y, w, h: 38, color, pulseOffset: Math.random() * Math.PI * 2 });
+      platforms.push({ x, y, w, h: 38, color, pulseOffset: 0, beatParity: 0, moveAmp: 10, swayAmp: 0 });
 
       if (w > 310 && Math.random() < 0.7) {
         const sx = x + w * 0.52;
@@ -327,7 +327,7 @@
       for (let i = 0; i < count; i++) {
         const pw = 140 + Math.random() * 55;
         const pColor = track.platformColors[(i + selectedTrack) % track.platformColors.length];
-        platforms.push({ x: cx, y: cy, w: pw, h: 36, color: pColor, pulseOffset: i * 0.7 });
+        platforms.push({ x: cx, y: cy, w: pw, h: 36, color: pColor, pulseOffset: 0, beatParity: i % 2, moveAmp: 22, swayAmp: 0 });
         orbs.push({ x: cx + pw * 0.5, y: cy - 58, r: 13, collected: false, phase: i * 0.9 });
         cx += pw + Math.max(95, beatDist * 0.5);
         cy = Math.max(minY, Math.min(maxY, cy + (Math.random() - 0.5) * 95));
@@ -342,11 +342,11 @@
       const highW = 150 + Math.random() * 90;
       const highOffset = 70 + Math.random() * 60;
 
-      platforms.push({ x, y: lowY, w: lowW, h: 32, color, pulseOffset: 0 });
+      platforms.push({ x, y: lowY, w: lowW, h: 32, color, pulseOffset: 0, beatParity: 0, moveAmp: 14, swayAmp: 0 });
       orbs.push({ x: x + lowW * 0.5, y: lowY - 52, r: 13, collected: false, phase: 0.4 });
 
       const hColor = track.platformColors[(selectedTrack + 2) % track.platformColors.length];
-      platforms.push({ x: x + highOffset, y: midY, w: highW, h: 28, color: hColor, pulseOffset: 1.8 });
+      platforms.push({ x: x + highOffset, y: midY, w: highW, h: 28, color: hColor, pulseOffset: 0, beatParity: 1, moveAmp: 24, swayAmp: 22 });
       orbs.push({ x: x + highOffset + highW * 0.35, y: midY - 50, r: 13, collected: false, phase: 1.1 });
       orbs.push({ x: x + highOffset + highW * 0.72, y: midY - 50, r: 13, collected: false, phase: 1.9 });
 
@@ -355,7 +355,7 @@
       const fY = Math.max(minY, Math.min(maxY, (lowY + midY) * 0.5 + (Math.random() - 0.5) * 90));
       const fW = 135 + Math.random() * 75;
       const fColor = track.platformColors[(selectedTrack + 1) % track.platformColors.length];
-      platforms.push({ x: fX, y: fY, w: fW, h: 30, color: fColor, pulseOffset: 0.9 });
+      platforms.push({ x: fX, y: fY, w: fW, h: 30, color: fColor, pulseOffset: 0.5, beatParity: 1, moveAmp: 18, swayAmp: 18 });
       orbs.push({ x: fX + fW * 0.5, y: fY - 55, r: 13, collected: false, phase: 2.5 });
 
       lastPlatY = fY;
@@ -578,8 +578,24 @@
     startScreen.classList.remove('hidden');
   }
 
+  function getBeatPhase() {
+    const beatDur = 60 / getTrack().bpm;
+    return beatNumber + beatTimer / beatDur;
+  }
+
+  function getPlatformX(plat) {
+    if (!plat.swayAmp) return plat.x - worldX;
+    const phase = getBeatPhase() * Math.PI * 0.5 + (plat.pulseOffset || 0);
+    return plat.x - worldX + Math.sin(phase) * plat.swayAmp;
+  }
+
   function getPlatformY(plat) {
-    return plat.y + Math.sin(elapsedTime * 6 + (plat.pulseOffset || 0)) * 1.5;
+    const phase = getBeatPhase();
+    const polarity = plat.beatParity ? 1 : -1;
+    // Rhythmic vertical wave locked to the music beat + crisp beat kick
+    const beatWave = Math.sin(phase * Math.PI + (plat.pulseOffset || 0)) * (plat.moveAmp || 8) * polarity;
+    const beatKick = beatPulse * (plat.beatParity ? -6 : 4);
+    return plat.y + beatWave + beatKick;
   }
 
   function update(dt) {
@@ -687,7 +703,7 @@
     const prevBottom = prevY + player.size;
 
     for (const plat of platforms) {
-      const sx = plat.x - worldX;
+      const sx = getPlatformX(plat);
       const py = getPlatformY(plat);
       const horizOverlap = pRight > sx && pLeft < sx + plat.w;
       if (!horizOverlap) continue;
@@ -1169,7 +1185,7 @@
 
     // Draw platforms
     for (const plat of platforms) {
-      const sx = plat.x - worldX;
+      const sx = getPlatformX(plat);
       if (sx + plat.w < -40 || sx > width + 40) continue;
 
       const py = getPlatformY(plat);
