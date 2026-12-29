@@ -1,0 +1,1102 @@
+// Tempo Jumper — Colourful 2D Rhythm Platformer
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  // UI Elements
+  const hud = document.getElementById('hud');
+  const beatBar = document.getElementById('beat-bar');
+  const startScreen = document.getElementById('start-screen');
+  const pauseScreen = document.getElementById('pause-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+
+  const scoreVal = document.getElementById('score-val');
+  const bestVal = document.getElementById('best-val');
+  const comboWrap = document.getElementById('combo-wrap');
+  const comboVal = document.getElementById('combo-val');
+  const multVal = document.getElementById('mult-val');
+  const judgmentEl = document.getElementById('judgment');
+  const bpmVal = document.getElementById('bpm-val');
+  const bpmDot = document.getElementById('bpm-dot');
+  const beatRing = document.getElementById('beat-ring');
+  const beatPulseLeft = document.querySelector('.beat-pulse-left');
+  const beatPulseRight = document.querySelector('.beat-pulse-right');
+
+  const trackButtons = Array.from(document.querySelectorAll('.track-btn'));
+  const startBtn = document.getElementById('start-btn');
+  const pauseBtn = document.getElementById('pause-btn');
+  const resumeBtn = document.getElementById('resume-btn');
+  const restartPauseBtn = document.getElementById('restart-pause-btn');
+  const menuPauseBtn = document.getElementById('menu-pause-btn');
+  const retryBtn = document.getElementById('retry-btn');
+  const menuBtn = document.getElementById('menu-btn');
+  const muteBtn = document.getElementById('mute-btn');
+
+  const goScore = document.getElementById('gameover-score');
+  const goBest = document.getElementById('go-best');
+  const goCombo = document.getElementById('go-combo');
+  const goPerfects = document.getElementById('go-perfects');
+  const goOrbs = document.getElementById('go-orbs');
+
+  const audio = new window.RhythmAudio();
+
+  // Track themes with colourful palettes
+  const TRACKS = [
+    {
+      name: 'Neon Sunrise',
+      bpm: 110,
+      speed: 350,
+      skyTop: '#24144c',
+      skyMid: '#72286f',
+      skyBottom: '#ff7b54',
+      sunColor: '#ffd166',
+      mountain1: '#3a1c5e',
+      mountain2: '#23133d',
+      platformColors: ['#06d6a0', '#4cc9f0', '#ffd166', '#ff6b6b'],
+      playerColor: '#ffd166',
+      playerAccent: '#ff4fd8',
+      orbColor: '#4cc9f0',
+      hazardColor: '#ff3864',
+      eqColors: ['#ffd166', '#ff6b6b', '#4cc9f0', '#06d6a0']
+    },
+    {
+      name: 'Electric Jungle',
+      bpm: 128,
+      speed: 410,
+      skyTop: '#0b2239',
+      skyMid: '#144b52',
+      skyBottom: '#00c49a',
+      sunColor: '#9ef01a',
+      mountain1: '#0e3744',
+      mountain2: '#07222c',
+      platformColors: ['#00e5a3', '#9ef01a', '#00bbf9', '#9b5de5'],
+      playerColor: '#9ef01a',
+      playerAccent: '#00bbf9',
+      orbColor: '#ffd166',
+      hazardColor: '#ff477e',
+      eqColors: ['#00e5a3', '#9ef01a', '#00bbf9', '#fee440']
+    },
+    {
+      name: 'Hyper Pulse',
+      bpm: 146,
+      speed: 470,
+      skyTop: '#160936',
+      skyMid: '#480ca8',
+      skyBottom: '#f72585',
+      sunColor: '#4cc9f0',
+      mountain1: '#2a0c58',
+      mountain2: '#14052f',
+      platformColors: ['#ff4fd8', '#4cc9f0', '#fee440', '#7209b7'],
+      playerColor: '#4cc9f0',
+      playerAccent: '#fee440',
+      orbColor: '#fee440',
+      hazardColor: '#ff2a6d',
+      eqColors: ['#ff4fd8', '#4cc9f0', '#fee440', '#00f5d4']
+    }
+  ];
+
+  // State
+  let selectedTrack = 0;
+  let state = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+  let width = 1280;
+  let height = 720;
+  let dpr = 1;
+
+  let score = 0;
+  let bestScore = parseInt(localStorage.getItem('tempo_jumper_best') || '0', 10);
+  let combo = 0;
+  let maxCombo = 0;
+  let perfects = 0;
+  let orbsCollected = 0;
+
+  let elapsedTime = 0;
+  let lastFrameTime = 0;
+  let beatTimer = 0;
+  let beatNumber = 0;
+  let beatPulse = 0; // 1 on beat, decays to 0
+  let shakeTime = 0;
+  let shakeStrength = 0;
+  let judgmentTimer = 0;
+
+  // Player
+  const player = {
+    x: 200,
+    y: 0,
+    vy: 0,
+    size: 42,
+    rotation: 0,
+    grounded: false,
+    jumpsLeft: 2,
+    coyoteTime: 0,
+    jumpBuffer: 0,
+    squashX: 1,
+    squashY: 1,
+    trail: []
+  };
+
+  // World entities
+  let platforms = [];
+  let spikes = [];
+  let orbs = [];
+  let pads = [];
+  let particles = [];
+  let shockwaves = [];
+  let eqBars = [];
+  let stars = [];
+  let worldX = 0;
+  let nextSpawnX = 0;
+  let lastPlatY = 0;
+
+  const GRAVITY = 2100;
+  const JUMP_FORCE = -740;
+  const DOUBLE_JUMP_FORCE = -660;
+  const BOUNCE_FORCE = -1020;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    player.x = Math.min(Math.max(width * 0.2, 110), 260);
+    initStars();
+  }
+
+  function initStars() {
+    stars = [];
+    for (let i = 0; i < 65; i++) {
+      stars.push({
+        x: Math.random() * width,
+        y: Math.random() * height * 0.65,
+        r: Math.random() * 2 + 0.8,
+        speed: Math.random() * 14 + 6,
+        twinkle: Math.random() * Math.PI * 2
+      });
+    }
+    eqBars = [];
+    const barCount = 28;
+    for (let i = 0; i < barCount; i++) {
+      eqBars.push({
+        height: 30 + Math.random() * 60,
+        target: 40 + Math.random() * 80
+      });
+    }
+  }
+
+  function getTrack() {
+    return TRACKS[selectedTrack];
+  }
+
+  function resetGame() {
+    const track = getTrack();
+    score = 0;
+    combo = 0;
+    maxCombo = 0;
+    perfects = 0;
+    orbsCollected = 0;
+    elapsedTime = 0;
+    beatTimer = 0;
+    beatNumber = 0;
+    beatPulse = 1;
+    shakeTime = 0;
+    judgmentTimer = 0;
+    worldX = 0;
+
+    platforms = [];
+    spikes = [];
+    orbs = [];
+    pads = [];
+    particles = [];
+    shockwaves = [];
+
+    const groundY = height * 0.72;
+    lastPlatY = groundY;
+
+    // Starting wide runway platform
+    platforms.push({
+      x: -100,
+      y: groundY,
+      w: 980,
+      h: 44,
+      color: track.platformColors[0],
+      pulseOffset: 0
+    });
+
+    // Welcome orbs on runway
+    for (let i = 0; i < 3; i++) {
+      orbs.push({
+        x: 420 + i * 95,
+        y: groundY - 58,
+        r: 13,
+        collected: false,
+        phase: i * 0.8
+      });
+    }
+
+    nextSpawnX = 960;
+    while (nextSpawnX < width + 1200) {
+      spawnChunk();
+    }
+
+    player.y = groundY - player.size;
+    player.vy = 0;
+    player.rotation = 0;
+    player.grounded = true;
+    player.jumpsLeft = 2;
+    player.coyoteTime = 0.1;
+    player.jumpBuffer = 0;
+    player.squashX = 1;
+    player.squashY = 1;
+    player.trail = [];
+
+    bpmVal.textContent = track.bpm;
+    bestVal.textContent = bestScore;
+    updateHUD();
+    judgmentEl.textContent = '';
+
+    audio.init();
+    audio.reset(selectedTrack, track.bpm);
+    audio.playBeat(0);
+  }
+
+  function spawnChunk() {
+    const track = getTrack();
+    const beatDur = 60 / track.bpm;
+    const beatDist = track.speed * beatDur;
+
+    const minY = height * 0.36;
+    const maxY = height * 0.78;
+
+    const pattern = Math.random();
+    const color = track.platformColors[Math.floor(Math.random() * track.platformColors.length)];
+
+    // Gap scaled to track speed so it's always jumpable
+    const gap = Math.max(95, Math.min(200, beatDist * (0.45 + Math.random() * 0.32)));
+    const x = nextSpawnX + gap;
+
+    let y = lastPlatY + (Math.random() - 0.48) * 140;
+    y = Math.max(minY, Math.min(maxY, y));
+
+    if (pattern < 0.28) {
+      // Standard platform with optional spike in the middle + arc of orbs
+      const w = 260 + Math.random() * 190;
+      platforms.push({ x, y, w, h: 38, color, pulseOffset: Math.random() * Math.PI * 2 });
+
+      if (w > 310 && Math.random() < 0.7) {
+        const sx = x + w * 0.52;
+        spikes.push({ x: sx, y, size: 30 });
+        orbs.push({ x: sx, y: y - 92, r: 13, collected: false, phase: Math.random() * 6 });
+      } else {
+        orbs.push({ x: x + w * 0.5, y: y - 55, r: 13, collected: false, phase: Math.random() * 6 });
+      }
+
+      lastPlatY = y;
+      nextSpawnX = x + w;
+    } else if (pattern < 0.54) {
+      // Stepping rhythm platforms
+      const count = 2 + Math.floor(Math.random() * 2);
+      let cx = x;
+      let cy = y;
+      for (let i = 0; i < count; i++) {
+        const pw = 140 + Math.random() * 55;
+        const pColor = track.platformColors[(i + selectedTrack) % track.platformColors.length];
+        platforms.push({ x: cx, y: cy, w: pw, h: 36, color: pColor, pulseOffset: i * 0.7 });
+        orbs.push({ x: cx + pw * 0.5, y: cy - 58, r: 13, collected: false, phase: i * 0.9 });
+        cx += pw + Math.max(95, beatDist * 0.5);
+        cy = Math.max(minY, Math.min(maxY, cy + (Math.random() - 0.5) * 95));
+      }
+      lastPlatY = cy;
+      nextSpawnX = cx - beatDist * 0.45;
+    } else if (pattern < 0.78) {
+      // Bounce pad launch to elevated platform
+      const lowY = Math.min(maxY, height * 0.74);
+      const padPlatW = 190;
+      platforms.push({ x, y: lowY, w: padPlatW, h: 38, color, pulseOffset: 0 });
+      pads.push({ x: x + padPlatW - 64, y: lowY, w: 50, h: 14, bounceAnim: 0 });
+
+      const highX = x + padPlatW + 170;
+      const highY = Math.max(minY, lowY - 150);
+      const highW = 240 + Math.random() * 140;
+      const hColor = track.platformColors[(selectedTrack + 2) % track.platformColors.length];
+      platforms.push({ x: highX, y: highY, w: highW, h: 38, color: hColor, pulseOffset: 1 });
+
+      // Arc orbs between bounce pad and high platform
+      for (let i = 0; i < 3; i++) {
+        const t = (i + 1) / 4;
+        orbs.push({
+          x: x + padPlatW - 39 + (highX + 40 - (x + padPlatW - 39)) * t,
+          y: lowY - 60 - Math.sin(t * Math.PI) * 185,
+          r: 13,
+          collected: false,
+          phase: i * 0.5
+        });
+      }
+
+      lastPlatY = highY;
+      nextSpawnX = highX + highW;
+    } else {
+      // Long colourful highway with double rhythm spikes
+      const w = 480 + Math.random() * 180;
+      platforms.push({ x, y, w, h: 40, color, pulseOffset: 0.4 });
+      spikes.push({ x: x + w * 0.34, y, size: 28 });
+      spikes.push({ x: x + w * 0.72, y, size: 28 });
+      orbs.push({ x: x + w * 0.34, y: y - 92, r: 13, collected: false, phase: 0 });
+      orbs.push({ x: x + w * 0.53, y: y - 55, r: 13, collected: false, phase: 1.2 });
+      orbs.push({ x: x + w * 0.72, y: y - 92, r: 13, collected: false, phase: 2.4 });
+      lastPlatY = y;
+      nextSpawnX = x + w;
+    }
+  }
+
+  function getMultiplier() {
+    return 1 + Math.min(4, Math.floor(combo / 5));
+  }
+
+  function showJudgment(text, color) {
+    judgmentEl.textContent = text;
+    judgmentEl.style.color = color;
+    judgmentEl.style.transform = 'scale(1.22)';
+    judgmentTimer = 0.55;
+  }
+
+  function spawnParticles(x, y, color, count = 12, speed = 260) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (0.35 + Math.random() * 0.85) * speed;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - 60,
+        r: 3 + Math.random() * 4.5,
+        color,
+        life: 0.38 + Math.random() * 0.32,
+        maxLife: 0.7
+      });
+    }
+  }
+
+  function spawnShockwave(x, y, color, maxR = 90) {
+    shockwaves.push({ x, y, r: 12, maxR, color, alpha: 0.9 });
+  }
+
+  function evaluateBeatTiming() {
+    const track = getTrack();
+    const beatDur = 60 / track.bpm;
+    const distToBeat = Math.min(beatTimer, beatDur - beatTimer);
+    const ratio = distToBeat / (beatDur * 0.5); // 0 = exact beat, 1 = exact off-beat
+
+    if (ratio < 0.24) {
+      // PERFECT!
+      combo++;
+      perfects++;
+      maxCombo = Math.max(maxCombo, combo);
+      const pts = 100 * getMultiplier();
+      score += pts;
+      showJudgment('PERFECT! +' + pts, '#ffd166');
+      spawnShockwave(player.x + player.size / 2, player.y + player.size / 2, '#ffd166', 110);
+      spawnParticles(player.x + player.size / 2, player.y + player.size, '#ffd166', 14, 280);
+      audio.playPerfect();
+    } else if (ratio < 0.44) {
+      // GREAT!
+      combo++;
+      maxCombo = Math.max(maxCombo, combo);
+      const pts = 50 * getMultiplier();
+      score += pts;
+      showJudgment('GREAT! +' + pts, '#06d6a0');
+      spawnShockwave(player.x + player.size / 2, player.y + player.size / 2, '#06d6a0', 80);
+      spawnParticles(player.x + player.size / 2, player.y + player.size, '#06d6a0', 9, 210);
+    } else {
+      // Neutral jump (doesn't break combo immediately if small, just no bonus)
+      spawnParticles(player.x + player.size / 2, player.y + player.size, '#ffffff', 6, 140);
+    }
+    updateHUD();
+  }
+
+  function performJump() {
+    if (player.grounded || player.coyoteTime > 0) {
+      player.vy = JUMP_FORCE;
+      player.grounded = false;
+      player.coyoteTime = 0;
+      player.jumpsLeft = 1;
+      player.squashX = 0.72;
+      player.squashY = 1.32;
+      audio.playJump(false);
+      evaluateBeatTiming();
+      return true;
+    } else if (player.jumpsLeft > 0) {
+      player.vy = DOUBLE_JUMP_FORCE;
+      player.jumpsLeft--;
+      player.squashX = 0.76;
+      player.squashY = 1.28;
+      audio.playJump(true);
+      spawnShockwave(player.x + player.size / 2, player.y + player.size / 2, getTrack().playerAccent, 72);
+      evaluateBeatTiming();
+      return true;
+    }
+    return false;
+  }
+
+  function triggerJumpInput() {
+    if (state === 'menu') return;
+    if (state === 'gameover') {
+      startGame();
+      return;
+    }
+    if (state !== 'playing') return;
+
+    if (!performJump()) {
+      player.jumpBuffer = 0.14;
+    }
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = score;
+    if (score > bestScore) {
+      bestScore = score;
+      bestVal.textContent = bestScore;
+    }
+    if (combo >= 2) {
+      comboWrap.classList.remove('hidden');
+      comboVal.textContent = combo;
+      multVal.textContent = 'x' + getMultiplier();
+    } else {
+      comboWrap.classList.add('hidden');
+    }
+  }
+
+  function endGame() {
+    if (state === 'gameover') return;
+    state = 'gameover';
+    audio.playGameOver();
+    shakeTime = 0.3;
+    shakeStrength = 12;
+
+    if (score >= bestScore) {
+      bestScore = score;
+      localStorage.setItem('tempo_jumper_best', String(bestScore));
+    }
+
+    goScore.textContent = score;
+    goBest.textContent = bestScore;
+    goCombo.textContent = maxCombo;
+    goPerfects.textContent = perfects;
+    goOrbs.textContent = orbsCollected;
+
+    hud.classList.add('hidden');
+    beatBar.classList.add('hidden');
+    gameoverScreen.classList.remove('hidden');
+  }
+
+  function startGame() {
+    startScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    hud.classList.remove('hidden');
+    beatBar.classList.remove('hidden');
+    resetGame();
+    state = 'playing';
+  }
+
+  function togglePause() {
+    if (state === 'playing') {
+      state = 'paused';
+      pauseScreen.classList.remove('hidden');
+    } else if (state === 'paused') {
+      state = 'playing';
+      pauseScreen.classList.add('hidden');
+      lastFrameTime = performance.now();
+    }
+  }
+
+  function backToMenu() {
+    state = 'menu';
+    hud.classList.add('hidden');
+    beatBar.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+  }
+
+  function update(dt) {
+    const track = getTrack();
+    const beatDur = 60 / track.bpm;
+
+    elapsedTime += dt;
+
+    // Gentle beat animation even on menu screen
+    beatTimer += dt;
+    if (beatTimer >= beatDur) {
+      beatTimer -= beatDur;
+      beatNumber++;
+      beatPulse = 1;
+      if (state === 'playing') {
+        audio.playBeat(beatNumber);
+        score += 5 * getMultiplier();
+        updateHUD();
+      }
+      // Kick equalizer bars
+      eqBars.forEach((b, idx) => {
+        b.target = 35 + Math.random() * 115 + (idx % 3 === 0 ? 35 : 0);
+      });
+    }
+
+    beatPulse = Math.max(0, beatPulse - dt * 4.5);
+
+    // Update bottom beat bar visual
+    const progress = beatTimer / beatDur; // 0 -> 1
+    const offset = (1 - progress) * 120;
+    beatPulseLeft.style.transform = `translateX(${-offset}px)`;
+    beatPulseRight.style.transform = `translateX(${offset}px)`;
+    beatRing.style.transform = `scale(${1 + beatPulse * 0.35})`;
+    bpmDot.style.transform = `scale(${1 + beatPulse * 0.7})`;
+
+    // Equalizer easing
+    eqBars.forEach((b) => {
+      b.height += (b.target - b.height) * Math.min(1, dt * 10);
+      b.target = Math.max(18, b.target - dt * 95);
+    });
+
+    // Stars drift
+    stars.forEach((s) => {
+      s.x -= s.speed * dt * (state === 'playing' ? 1.5 : 0.4);
+      if (s.x < -10) s.x = width + 10;
+    });
+
+    if (state !== 'playing') return;
+
+    // Decay timers
+    if (judgmentTimer > 0) {
+      judgmentTimer -= dt;
+      if (judgmentTimer <= 0) {
+        judgmentEl.textContent = '';
+      } else if (judgmentTimer < 0.42) {
+        judgmentEl.style.transform = 'scale(1)';
+      }
+    }
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    // Scroll world
+    const dx = track.speed * dt;
+    worldX += dx;
+
+    // Spawn new platforms ahead
+    while (nextSpawnX - worldX < width + 1200) {
+      spawnChunk();
+    }
+
+    // Player physics
+    const prevY = player.y;
+    player.vy += GRAVITY * dt;
+    player.y += player.vy * dt;
+
+    player.coyoteTime = Math.max(0, player.coyoteTime - dt);
+    if (player.jumpBuffer > 0) {
+      player.jumpBuffer -= dt;
+      if (player.grounded) {
+        performJump();
+        player.jumpBuffer = 0;
+      }
+    }
+
+    // Check platform landings
+    let landed = false;
+    const pLeft = player.x + 6;
+    const pRight = player.x + player.size - 6;
+    const pBottom = player.y + player.size;
+    const prevBottom = prevY + player.size;
+
+    for (const plat of platforms) {
+      const sx = plat.x - worldX;
+      if (pRight > sx && pLeft < sx + plat.w) {
+        if (player.vy >= 0 && prevBottom <= plat.y + 16 && pBottom >= plat.y) {
+          player.y = plat.y - player.size;
+          player.vy = 0;
+          if (!player.grounded) {
+            player.squashX = 1.26;
+            player.squashY = 0.76;
+            spawnParticles(player.x + player.size / 2, plat.y, plat.color, 6, 130);
+          }
+          landed = true;
+          player.jumpsLeft = 2;
+          player.coyoteTime = 0.1;
+          break;
+        }
+      }
+    }
+    player.grounded = landed;
+
+    // Squash & stretch recovery
+    player.squashX += (1 - player.squashX) * Math.min(1, dt * 14);
+    player.squashY += (1 - player.squashY) * Math.min(1, dt * 14);
+
+    // Rotation
+    if (player.grounded) {
+      const nearest = Math.round(player.rotation / (Math.PI / 2)) * (Math.PI / 2);
+      player.rotation += (nearest - player.rotation) * Math.min(1, dt * 18);
+    } else {
+      player.rotation += dt * 7.2;
+    }
+
+    // Player trail
+    player.trail.push({
+      x: player.x + player.size / 2,
+      y: player.y + player.size / 2,
+      size: player.size * 0.75,
+      alpha: 0.65,
+      color: combo >= 5 ? track.eqColors[beatNumber % track.eqColors.length] : track.playerAccent
+    });
+    if (player.trail.length > 16) player.trail.shift();
+    player.trail.forEach((t) => {
+      t.x -= dx;
+      t.alpha -= dt * 2.2;
+      t.size *= 0.96;
+    });
+
+    // Bounce pads collision
+    for (const pad of pads) {
+      const px = pad.x - worldX;
+      if (pad.bounceAnim > 0) pad.bounceAnim = Math.max(0, pad.bounceAnim - dt * 4);
+      if (
+        pRight > px &&
+        pLeft < px + pad.w &&
+        pBottom >= pad.y - pad.h - 4 &&
+        pBottom <= pad.y + 18 &&
+        player.vy >= -50
+      ) {
+        player.vy = BOUNCE_FORCE;
+        player.grounded = false;
+        player.jumpsLeft = 1;
+        player.squashX = 0.66;
+        player.squashY = 1.42;
+        pad.bounceAnim = 1;
+        audio.playBounce();
+        spawnShockwave(px + pad.w / 2, pad.y, '#00f5d4', 95);
+        spawnParticles(px + pad.w / 2, pad.y, '#00f5d4', 12, 260);
+      }
+    }
+
+    // Orbs collision
+    for (const orb of orbs) {
+      if (orb.collected) continue;
+      const ox = orb.x - worldX;
+      const oy = orb.y + Math.sin(elapsedTime * 5 + orb.phase) * 8;
+      const dist = Math.hypot(player.x + player.size / 2 - ox, player.y + player.size / 2 - oy);
+      if (dist < player.size * 0.65 + orb.r) {
+        orb.collected = true;
+        orbsCollected++;
+        combo++;
+        maxCombo = Math.max(maxCombo, combo);
+        const pts = 75 * getMultiplier();
+        score += pts;
+        audio.playOrb(combo);
+        spawnParticles(ox, oy, track.orbColor, 10, 220);
+        updateHUD();
+      }
+    }
+
+    // Spikes collision (forgiving hitbox)
+    for (const sp of spikes) {
+      const sx = sp.x - worldX;
+      const sTop = sp.y - sp.size;
+      const cx = player.x + player.size / 2;
+      const cy = player.y + player.size / 2;
+      if (
+        Math.abs(cx - sx) < sp.size * 0.52 + player.size * 0.3 &&
+        cy + player.size * 0.34 > sTop + 8 &&
+        cy - player.size * 0.3 < sp.y
+      ) {
+        spawnParticles(cx, cy, track.hazardColor, 28, 360);
+        endGame();
+        return;
+      }
+    }
+
+    // Fell off screen
+    if (player.y > height + 90) {
+      endGame();
+      return;
+    }
+
+    // Cleanup old entities
+    const cutoff = worldX - 300;
+    platforms = platforms.filter((p) => p.x + p.w > cutoff);
+    spikes = spikes.filter((s) => s.x + 60 > cutoff);
+    orbs = orbs.filter((o) => !o.collected && o.x + 60 > cutoff);
+    pads = pads.filter((p) => p.x + p.w > cutoff);
+
+    // Update particles & shockwaves
+    particles.forEach((pt) => {
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 520 * dt;
+      pt.life -= dt;
+    });
+    particles = particles.filter((pt) => pt.life > 0);
+
+    shockwaves.forEach((sw) => {
+      sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 11);
+      sw.alpha -= dt * 2.8;
+    });
+    shockwaves = shockwaves.filter((sw) => sw.alpha > 0);
+  }
+
+  function drawBackground(track) {
+    // Dynamic gradient sky
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, track.skyTop);
+    sky.addColorStop(0.56, track.skyMid);
+    sky.addColorStop(1, track.skyBottom);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+
+    // Twinkling stars
+    stars.forEach((s) => {
+      const alpha = 0.4 + 0.55 * Math.sin(elapsedTime * 2.5 + s.twinkle);
+      ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Pulsing retro sun
+    const sunX = width * 0.68;
+    const sunY = height * 0.34;
+    const sunR = Math.min(width, height) * 0.14 * (1 + beatPulse * 0.08);
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, sunR * 0.2, sunX, sunY, sunR * 2.2);
+    sunGlow.addColorStop(0, track.sunColor + 'aa');
+    sunGlow.addColorStop(0.5, track.sunColor + '28');
+    sunGlow.addColorStop(1, 'transparent');
+    ctx.fillStyle = sunGlow;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, sunR * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = track.sunColor;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sun horizontal slice lines
+    ctx.fillStyle = track.skyMid;
+    for (let i = 0; i < 4; i++) {
+      const sy = sunY + sunR * (0.1 + i * 0.21);
+      ctx.fillRect(sunX - sunR, sy, sunR * 2, 4 + i * 2);
+    }
+
+    // Parallax geometric mountains (layer 1)
+    ctx.fillStyle = track.mountain1;
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    const m1Step = 220;
+    const m1Offset = -(worldX * 0.08) % m1Step;
+    for (let x = m1Offset - m1Step; x < width + m1Step; x += m1Step) {
+      ctx.lineTo(x, height * 0.62);
+      ctx.lineTo(x + m1Step * 0.5, height * 0.44 - beatPulse * 12);
+      ctx.lineTo(x + m1Step, height * 0.62);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Live audio-visual equalizer bars in background
+    const barW = width / eqBars.length;
+    eqBars.forEach((b, i) => {
+      const color = track.eqColors[i % track.eqColors.length];
+      ctx.fillStyle = color + '38';
+      const bh = b.height * (height / 720);
+      ctx.fillRect(i * barW + 4, height - bh, barW - 8, bh);
+    });
+
+    // Parallax mountains (layer 2)
+    ctx.fillStyle = track.mountain2;
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    const m2Step = 170;
+    const m2Offset = -(worldX * 0.16) % m2Step;
+    for (let x = m2Offset - m2Step; x < width + m2Step; x += m2Step) {
+      ctx.lineTo(x, height * 0.78);
+      ctx.lineTo(x + m2Step * 0.45, height * 0.62 - beatPulse * 6);
+      ctx.lineTo(x + m2Step, height * 0.78);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawRoundedRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function draw() {
+    const track = getTrack();
+
+    ctx.save();
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakeStrength;
+      const sy = (Math.random() - 0.5) * shakeStrength;
+      ctx.translate(sx, sy);
+    }
+
+    drawBackground(track);
+
+    // Draw platforms
+    for (const plat of platforms) {
+      const sx = plat.x - worldX;
+      if (sx + plat.w < -40 || sx > width + 40) continue;
+
+      const pulseY = Math.sin(elapsedTime * 6 + plat.pulseOffset) * 1.5;
+      const py = plat.y + pulseY;
+
+      // Glow underneath
+      ctx.save();
+      ctx.shadowColor = plat.color;
+      ctx.shadowBlur = 16 + beatPulse * 14;
+      ctx.fillStyle = '#141132';
+      drawRoundedRect(sx, py, plat.w, plat.h, 12);
+      ctx.fill();
+      ctx.restore();
+
+      // Bright top neon strip
+      ctx.fillStyle = plat.color;
+      drawRoundedRect(sx, py, plat.w, 10, 6);
+      ctx.fill();
+
+      // Subtle glossy highlight border
+      ctx.strokeStyle = plat.color;
+      ctx.lineWidth = 2.5;
+      drawRoundedRect(sx, py, plat.w, plat.h, 12);
+      ctx.stroke();
+
+      // Beat equalizer dots along platform side
+      const dotCount = Math.floor(plat.w / 38);
+      for (let i = 1; i < dotCount; i++) {
+        ctx.fillStyle = plat.color + (i % 2 === beatNumber % 2 ? 'cc' : '44');
+        ctx.beginPath();
+        ctx.arc(sx + i * 38, py + 24, 3.2 + beatPulse * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Draw bounce pads
+    for (const pad of pads) {
+      const px = pad.x - worldX;
+      const h = pad.h + pad.bounceAnim * 12;
+      ctx.save();
+      ctx.shadowColor = '#00f5d4';
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = '#00f5d4';
+      drawRoundedRect(px, pad.y - h, pad.w, h, 7);
+      ctx.fill();
+      ctx.restore();
+
+      // Upward chevron
+      ctx.strokeStyle = '#141132';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(px + 14, pad.y - h * 0.3);
+      ctx.lineTo(px + pad.w / 2, pad.y - h * 0.72);
+      ctx.lineTo(px + pad.w - 14, pad.y - h * 0.3);
+      ctx.stroke();
+    }
+
+    // Draw spikes
+    for (const sp of spikes) {
+      const sx = sp.x - worldX;
+      if (sx < -50 || sx > width + 50) continue;
+      ctx.save();
+      ctx.shadowColor = track.hazardColor;
+      ctx.shadowBlur = 14 + beatPulse * 10;
+      ctx.fillStyle = track.hazardColor;
+      ctx.beginPath();
+      ctx.moveTo(sx, sp.y - sp.size);
+      ctx.lineTo(sx - sp.size * 0.62, sp.y);
+      ctx.lineTo(sx + sp.size * 0.62, sp.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inner white core triangle
+      ctx.fillStyle = '#ffe5ec';
+      ctx.beginPath();
+      ctx.moveTo(sx, sp.y - sp.size * 0.62);
+      ctx.lineTo(sx - sp.size * 0.24, sp.y - 4);
+      ctx.lineTo(sx + sp.size * 0.24, sp.y - 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw beat orbs
+    for (const orb of orbs) {
+      if (orb.collected) continue;
+      const ox = orb.x - worldX;
+      if (ox < -40 || ox > width + 40) continue;
+      const oy = orb.y + Math.sin(elapsedTime * 5 + orb.phase) * 8;
+      const r = orb.r * (1 + beatPulse * 0.22);
+
+      ctx.save();
+      ctx.shadowColor = track.orbColor;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = track.orbColor;
+      ctx.beginPath();
+      ctx.arc(ox, oy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ox, oy, r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw shockwaves
+    for (const sw of shockwaves) {
+      ctx.save();
+      ctx.strokeStyle = sw.color;
+      ctx.globalAlpha = Math.max(0, sw.alpha);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw player trail
+    for (const t of player.trail) {
+      if (t.alpha <= 0) continue;
+      ctx.save();
+      ctx.globalAlpha = t.alpha;
+      ctx.fillStyle = t.color;
+      drawRoundedRect(t.x - t.size / 2, t.y - t.size / 2, t.size, t.size, 8);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw player (cute glowing rhythm cube)
+    ctx.save();
+    ctx.translate(player.x + player.size / 2, player.y + player.size / 2);
+    ctx.rotate(player.rotation);
+    ctx.scale(player.squashX, player.squashY);
+
+    ctx.shadowColor = track.playerColor;
+    ctx.shadowBlur = 20 + beatPulse * 10;
+    ctx.fillStyle = track.playerColor;
+    drawRoundedRect(-player.size / 2, -player.size / 2, player.size, player.size, 10);
+    ctx.fill();
+
+    // Inner accent stripe
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = track.playerAccent;
+    drawRoundedRect(-player.size / 2 + 6, -player.size / 2 + 6, player.size - 12, player.size - 12, 6);
+    ctx.fill();
+
+    // Expressive eyes
+    ctx.fillStyle = '#141132';
+    ctx.beginPath();
+    ctx.arc(6, -5, 4, 0, Math.PI * 2);
+    ctx.arc(14, -5, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(7.5, -6.5, 1.5, 0, Math.PI * 2);
+    ctx.arc(15.5, -6.5, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Little smile
+    ctx.strokeStyle = '#141132';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(10, 3, 5, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Draw particles
+    for (const pt of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0.016);
+    lastFrameTime = now;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(loop);
+  }
+
+  // Event Listeners
+  trackButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      trackButtons.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedTrack = parseInt(btn.dataset.track, 10);
+      bpmVal.textContent = getTrack().bpm;
+    });
+  });
+
+  startBtn.addEventListener('click', startGame);
+  retryBtn.addEventListener('click', startGame);
+  restartPauseBtn.addEventListener('click', startGame);
+  pauseBtn.addEventListener('click', togglePause);
+  resumeBtn.addEventListener('click', togglePause);
+  menuBtn.addEventListener('click', backToMenu);
+  menuPauseBtn.addEventListener('click', backToMenu);
+
+  muteBtn.addEventListener('click', () => {
+    const muted = audio.toggleMute();
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    triggerJumpInput();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      if (!e.repeat) {
+        triggerJumpInput();
+      }
+    } else if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (state === 'playing' || state === 'paused') {
+        togglePause();
+      }
+    } else if (e.code === 'KeyM') {
+      const muted = audio.toggleMute();
+      muteBtn.textContent = muted ? '🔇' : '🔊';
+    } else if (e.code === 'KeyR' && state === 'gameover') {
+      startGame();
+    }
+  });
+
+  window.addEventListener('resize', resize);
+
+  // Boot
+  resize();
+  bestVal.textContent = bestScore;
+  lastFrameTime = performance.now();
+  requestAnimationFrame(loop);
+})();

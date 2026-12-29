@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tempo Jumper — 2D Rhythm Platformer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-left">
+        <div class="hud-stat">
+          <span class="label">SCORE</span>
+          <span id="score-val" class="value">0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="label">BEST</span>
+          <span id="best-val" class="value best">0</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="combo-wrap" class="combo-wrap hidden">
+          <span id="combo-val">0</span>
+          <span class="combo-label">COMBO</span>
+          <span id="mult-val" class="mult-badge">x1</span>
+        </div>
+        <div id="judgment" class="judgment"></div>
+      </div>
+
+      <div class="hud-right">
+        <div class="bpm-pill">
+          <span id="bpm-dot" class="bpm-dot"></span>
+          <span id="bpm-val">110</span> BPM
+        </div>
+        <button id="mute-btn" class="icon-btn" title="Toggle Sound (M)" aria-label="Toggle Sound">🔊</button>
+        <button id="pause-btn" class="icon-btn" title="Pause (P / Esc)" aria-label="Pause">⏸</button>
+      </div>
+    </div>
+
+    <!-- Bottom Beat Pulse Indicator -->
+    <div id="beat-bar" class="hidden">
+      <div class="beat-track">
+        <div class="beat-pulse-left"></div>
+        <div class="beat-center-ring" id="beat-ring"></div>
+        <div class="beat-pulse-right"></div>
+      </div>
+      <div class="beat-hint">Jump on the beat! <span>SPACE / CLICK / TAP</span></div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-screen" class="overlay">
+      <div class="card">
+        <div class="title-badge">2D RHYTHM PLATFORMER</div>
+        <h1 class="game-title">
+          <span class="t1">TEMPO</span>
+          <span class="t2">JUMPER</span>
+        </h1>
+        <p class="subtitle">Leap over neon hazards, collect beat orbs, and hit every jump right on the rhythm!</p>
+
+        <div class="track-selector" id="track-selector">
+          <button class="track-btn active" data-track="0">
+            <span class="track-dot" style="background:#ff6b6b"></span>
+            <span class="track-info">
+              <strong>Neon Sunrise</strong>
+              <small>110 BPM · Chill</small>
+            </span>
+          </button>
+          <button class="track-btn" data-track="1">
+            <span class="track-dot" style="background:#00e5a3"></span>
+            <span class="track-info">
+              <strong>Electric Jungle</strong>
+              <small>128 BPM · Groovy</small>
+            </span>
+          </button>
+          <button class="track-btn" data-track="2">
+            <span class="track-dot" style="background:#ff4fd8"></span>
+            <span class="track-info">
+              <strong>Hyper Pulse</strong>
+              <small>146 BPM · Intense</small>
+            </span>
+          </button>
+        </div>
+
+        <button id="start-btn" class="primary-btn">PLAY</button>
+
+        <div class="controls-strip">
+          <span><kbd>SPACE</kbd> / <kbd>↑</kbd> / <kbd>CLICK</kbd> Jump &amp; Double Jump</span>
+          <span><kbd>M</kbd> Mute</span>
+          <span><kbd>P</kbd> Pause</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-screen" class="overlay hidden">
+      <div class="card compact">
+        <h2 class="overlay-title">PAUSED</h2>
+        <div class="btn-row">
+          <button id="resume-btn" class="primary-btn">RESUME</button>
+          <button id="restart-pause-btn" class="secondary-btn">RESTART</button>
+        </div>
+        <button id="menu-pause-btn" class="ghost-btn">Back to Menu</button>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="card compact">
+        <div class="title-badge gameover-badge">RUN COMPLETE</div>
+        <h2 class="overlay-title" id="gameover-score">0</h2>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">BEST</span>
+            <span class="stat-num" id="go-best">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">MAX COMBO</span>
+            <span class="stat-num" id="go-combo">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">PERFECTS</span>
+            <span class="stat-num" id="go-perfects">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">ORBS</span>
+            <span class="stat-num" id="go-orbs">0</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="retry-btn" class="primary-btn">PLAY AGAIN</button>
+          <button id="menu-btn" class="secondary-btn">TRACKS</button>
+        </div>
+        <div class="controls-strip" style="margin-top: 12px;">
+          <span>Press <kbd>SPACE</kbd> or <kbd>R</kbd> for instant restart</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
