@@ -323,18 +323,50 @@
       }
       lastPlatY = cy;
       nextSpawnX = cx - beatDist * 0.45;
-    } else if (pattern < 0.78) {
-      // Bounce pad launch to elevated platform
+    } else if (pattern < 0.72) {
+      // Multi-tier floating platforms (lower + upper parallel routes)
+      const lowY = Math.min(maxY, height * 0.76);
+      const midY = Math.max(minY + 40, lowY - 135 - Math.random() * 35);
+      const lowW = 200 + Math.random() * 110;
+      const highW = 150 + Math.random() * 90;
+      const highOffset = 70 + Math.random() * 60;
+
+      platforms.push({ x, y: lowY, w: lowW, h: 32, color, pulseOffset: 0 });
+      orbs.push({ x: x + lowW * 0.5, y: lowY - 52, r: 13, collected: false, phase: 0.4 });
+
+      const hColor = track.platformColors[(selectedTrack + 2) % track.platformColors.length];
+      platforms.push({ x: x + highOffset, y: midY, w: highW, h: 28, color: hColor, pulseOffset: 1.8 });
+      orbs.push({ x: x + highOffset + highW * 0.35, y: midY - 50, r: 13, collected: false, phase: 1.1 });
+      orbs.push({ x: x + highOffset + highW * 0.72, y: midY - 50, r: 13, collected: false, phase: 1.9 });
+
+      // Follow-up floating island
+      const fX = x + Math.max(lowW, highOffset + highW) + 95 + Math.random() * 75;
+      const fY = Math.max(minY, Math.min(maxY, (lowY + midY) * 0.5 + (Math.random() - 0.5) * 90));
+      const fW = 135 + Math.random() * 75;
+      const fColor = track.platformColors[(selectedTrack + 1) % track.platformColors.length];
+      platforms.push({ x: fX, y: fY, w: fW, h: 30, color: fColor, pulseOffset: 0.9 });
+      orbs.push({ x: fX + fW * 0.5, y: fY - 55, r: 13, collected: false, phase: 2.5 });
+
+      lastPlatY = fY;
+      nextSpawnX = fX + fW;
+    } else if (pattern < 0.88) {
+      // Bounce pad launch to elevated floating platform cluster
       const lowY = Math.min(maxY, height * 0.74);
-      const padPlatW = 190;
-      platforms.push({ x, y: lowY, w: padPlatW, h: 38, color, pulseOffset: 0 });
+      const padPlatW = 180;
+      platforms.push({ x, y: lowY, w: padPlatW, h: 34, color, pulseOffset: 0 });
       pads.push({ x: x + padPlatW - 64, y: lowY, w: 50, h: 14, bounceAnim: 0 });
 
-      const highX = x + padPlatW + 170;
-      const highY = Math.max(minY, lowY - 150);
-      const highW = 240 + Math.random() * 140;
+      const highX = x + padPlatW + 155 + Math.random() * 55;
+      const highY = Math.max(minY, lowY - 155 - Math.random() * 35);
+      const highW = 175 + Math.random() * 110;
       const hColor = track.platformColors[(selectedTrack + 2) % track.platformColors.length];
-      platforms.push({ x: highX, y: highY, w: highW, h: 38, color: hColor, pulseOffset: 1 });
+      platforms.push({ x: highX, y: highY, w: highW, h: 30, color: hColor, pulseOffset: 1 });
+
+      // Secondary lower floating safety platform underneath
+      const subW = 130;
+      const subX = highX + 35 + Math.random() * 40;
+      const subY = Math.min(maxY, lowY - 10 + Math.random() * 25);
+      platforms.push({ x: subX, y: subY, w: subW, h: 28, color: track.platformColors[3 % track.platformColors.length], pulseOffset: 2.4 });
 
       // Arc orbs between bounce pad and high platform
       for (let i = 0; i < 3; i++) {
