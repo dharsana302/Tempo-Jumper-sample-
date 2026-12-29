@@ -350,7 +350,8 @@
           x: ch.x + ch.w * 0.5,
           y: ch.y,
           group: ch.hasSwitch,
-          cooldown: 0
+          cooldown: 0,
+          plat: platforms[platforms.length - 1]
         });
       }
       orbs.push({
@@ -1092,18 +1093,21 @@
       t.size *= 0.96;
     });
 
-    // Switches collision (toggle linked platforms)
+    // Switches collision (touch to toggle linked platforms; tracks moving platform)
     for (const sw of switches) {
       if (sw.cooldown > 0) sw.cooldown = Math.max(0, sw.cooldown - dt);
-      const sx = sw.x - worldX;
-      const dist = Math.hypot(player.x + player.size / 2 - sx, player.y + player.size * 0.7 - (sw.y - 16));
-      if (sw.cooldown <= 0 && dist < 38) {
+      const sx = sw.plat ? getPlatformX(sw.plat) + sw.plat.w * 0.5 : sw.x - worldX;
+      const sy = sw.plat ? getPlatformY(sw.plat) : sw.y;
+      const pCx = player.x + player.size / 2;
+      const pCy = player.y + player.size * 0.65;
+      const touching = Math.abs(pCx - sx) < 42 && Math.abs(pCy - (sy - 14)) < 38;
+      if (sw.cooldown <= 0 && touching) {
         sw.cooldown = 0.65;
         const nextState = !switchStates[sw.group];
         switchStates[sw.group] = nextState;
         audio.playOrb(nextState ? 10 : 2);
-        spawnShockwave(sx, sw.y - 14, nextState ? '#00f5d4' : '#ff6b6b', 95);
-        spawnParticles(sx, sw.y - 14, nextState ? '#00f5d4' : '#ff6b6b', 14, 240);
+        spawnShockwave(sx, sy - 14, nextState ? '#00f5d4' : '#ff6b6b', 95);
+        spawnParticles(sx, sy - 14, nextState ? '#00f5d4' : '#ff6b6b', 14, 240);
         showJudgment(nextState ? `SWITCH [${sw.group}] ON!` : `SWITCH [${sw.group}] OFF!`, nextState ? '#00f5d4' : '#ff6b6b');
       }
     }
@@ -1592,26 +1596,27 @@
 
     // Draw switches
     for (const sw of switches) {
-      const sx = sw.x - worldX;
+      const sx = sw.plat ? getPlatformX(sw.plat) + sw.plat.w * 0.5 : sw.x - worldX;
+      const sy = sw.plat ? getPlatformY(sw.plat) : sw.y;
       const isOn = !!switchStates[sw.group];
       const swColor = isOn ? '#00f5d4' : '#ff6b6b';
       ctx.save();
       // Base pad
       ctx.fillStyle = '#1b1640';
-      drawRoundedRect(sx - 22, sw.y - 10, 44, 10, 5);
+      drawRoundedRect(sx - 22, sy - 10, 44, 10, 5);
       ctx.fill();
       // Glowing button top
       ctx.shadowColor = swColor;
       ctx.shadowBlur = 16;
       ctx.fillStyle = swColor;
-      drawRoundedRect(sx - 16, sw.y - (isOn ? 14 : 20), 32, isOn ? 8 : 12, 4);
+      drawRoundedRect(sx - 16, sy - (isOn ? 14 : 20), 32, isOn ? 8 : 12, 4);
       ctx.fill();
       // Label
       ctx.shadowBlur = 0;
       ctx.font = '800 10px Segoe UI, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(sw.group, sx, sw.y - 26);
+      ctx.fillText(sw.group, sx, sy - 26);
       ctx.restore();
     }
 
