@@ -144,6 +144,7 @@
   let currentBpm = 110;
   let currentSpeed = 350;
   let platformSpeedMult = 1;
+  let lastRhythmMode = -1;
   let shakeTime = 0;
   let shakeStrength = 0;
   let judgmentTimer = 0;
@@ -245,6 +246,7 @@
     currentBpm = track.bpm;
     currentSpeed = track.speed;
     platformSpeedMult = 1;
+    lastRhythmMode = 0;
     shakeTime = 0;
     judgmentTimer = 0;
     worldX = 0;
@@ -818,12 +820,23 @@
 
     elapsedTime += dt;
 
-    // Gradually ramp up tempo and platform speed during gameplay
+    // Gradually ramp up tempo and cycle platform rhythm between SLOW, MEDIUM, and FAST every 8 beats
+    const RHYTHM_MODES = [
+      { label: 'SLOW', mult: 0.65, color: '#4cc9f0' },
+      { label: 'MEDIUM', mult: 1.0, color: '#06d6a0' },
+      { label: 'FAST', mult: 1.45, color: '#ff4fd8' }
+    ];
     if (state === 'playing') {
       const ramp = Math.min(1, elapsedTime / 90); // full ramp over ~90s
       currentBpm = track.bpm + ramp * 36;
       currentSpeed = track.speed * (1 + ramp * 0.45);
-      platformSpeedMult = 1 + ramp * 0.4;
+      const modeIdx = Math.floor(beatNumber / 8) % RHYTHM_MODES.length;
+      const mode = RHYTHM_MODES[modeIdx];
+      if (modeIdx !== lastRhythmMode) {
+        lastRhythmMode = modeIdx;
+        showJudgment(`RHYTHM: ${mode.label}!`, mode.color);
+      }
+      platformSpeedMult = (1 + ramp * 0.3) * mode.mult;
       audio.bpm = currentBpm;
       bpmVal.textContent = Math.round(currentBpm);
     } else {
