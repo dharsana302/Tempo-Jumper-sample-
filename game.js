@@ -259,9 +259,9 @@
 
     // Gentle, slowly moving tutorial platforms to teach the rhythm mechanic
     const tutPlatforms = [
-      { x: 630, y: groundY - 10, w: 220, moveAmp: 12, swayAmp: 0, parity: 0, speedScale: 0.5 },
-      { x: 950, y: groundY - 45, w: 210, moveAmp: 16, swayAmp: 0, parity: 1, speedScale: 0.5 },
-      { x: 1265, y: groundY - 70, w: 205, moveAmp: 14, swayAmp: 14, parity: 0, speedScale: 0.5 }
+      { x: 630, y: groundY - 10, w: 220, moveAmp: 12, swayAmp: 0, parity: 0, speedScale: 0.5, tag: '½× SLOW' },
+      { x: 950, y: groundY - 45, w: 210, moveAmp: 16, swayAmp: 0, parity: 1, speedScale: 0.5, tag: '½× STEP' },
+      { x: 1265, y: groundY - 70, w: 205, moveAmp: 14, swayAmp: 14, parity: 0, speedScale: 0.5, tag: '½× SWAY' }
     ];
     tutPlatforms.forEach((tp, idx) => {
       platforms.push({
@@ -274,7 +274,9 @@
         beatParity: tp.parity,
         moveAmp: tp.moveAmp,
         swayAmp: tp.swayAmp,
-        speedScale: tp.speedScale
+        speedScale: tp.speedScale,
+        rhythmTag: tp.tag,
+        challengeMsg: idx === 0 ? 'TUTORIAL: RIDE THE ½× BEAT' : null
       });
       orbs.push({
         x: tp.x + tp.w * 0.5,
@@ -285,8 +287,40 @@
       });
     });
 
-    nextSpawnX = 1540;
-    lastPlatY = groundY - 70;
+    // Guided Challenge sequence: rhythm-changing platforms (½× -> 1× -> 2×)
+    const challenges = [
+      { x: 1580, y: groundY - 55, w: 195, moveAmp: 22, swayAmp: 0, parity: 0, speedScale: 1, tag: '1× ON-BEAT', msg: 'CHALLENGE 1: 1× ON-BEAT!' },
+      { x: 1885, y: groundY - 95, w: 185, moveAmp: 26, swayAmp: 0, parity: 1, speedScale: 1, tag: '1× ALT', msg: null },
+      { x: 2180, y: groundY - 65, w: 190, moveAmp: 18, swayAmp: 26, parity: 0, speedScale: 0.75, tag: '¾× SWAY', msg: 'CHALLENGE 2: ¾× SWAY!' },
+      { x: 2495, y: groundY - 105, w: 185, moveAmp: 20, swayAmp: 0, parity: 1, speedScale: 2, tag: '2× DOUBLE', msg: 'CHALLENGE 3: 2× DOUBLE-TIME!' },
+      { x: 2790, y: groundY - 75, w: 195, moveAmp: 22, swayAmp: 18, parity: 0, speedScale: 2, tag: '2× PULSE', msg: null }
+    ];
+    challenges.forEach((ch, idx) => {
+      platforms.push({
+        x: ch.x,
+        y: ch.y,
+        w: ch.w,
+        h: 34,
+        color: ch.speedScale >= 2 ? '#ff4fd8' : track.platformColors[(idx + 2) % track.platformColors.length],
+        pulseOffset: 0,
+        beatParity: ch.parity,
+        moveAmp: ch.moveAmp,
+        swayAmp: ch.swayAmp,
+        speedScale: ch.speedScale,
+        rhythmTag: ch.tag,
+        challengeMsg: ch.msg
+      });
+      orbs.push({
+        x: ch.x + ch.w * 0.5,
+        y: ch.y - 62,
+        r: 13,
+        collected: false,
+        phase: idx * 0.7
+      });
+    });
+
+    nextSpawnX = 3090;
+    lastPlatY = groundY - 75;
     while (nextSpawnX < width + 1200) {
       spawnChunk();
     }
@@ -795,7 +829,7 @@
             maxCombo = Math.max(maxCombo, combo);
             const pts = 50 * getMultiplier();
             score += pts;
-            showJudgment('+' + pts + ' LANDED!', plat.color);
+            showJudgment(plat.challengeMsg || ('+' + pts + ' LANDED!'), plat.color);
             spawnShockwave(player.x + player.size / 2, py, plat.color, 68);
             updateHUD();
           }
@@ -1292,6 +1326,26 @@
         ctx.beginPath();
         ctx.arc(sx + i * 38, py + 24, 3.2 + beatPulse * 1.2, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Guided rhythm tag badge beneath rhythm-changing platforms
+      if (plat.rhythmTag) {
+        ctx.save();
+        ctx.font = '800 11px Segoe UI, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const tagW = ctx.measureText(plat.rhythmTag).width + 16;
+        const tagX = sx + plat.w / 2;
+        const tagY = py + plat.h + 13;
+        ctx.fillStyle = 'rgba(14, 11, 36, 0.82)';
+        drawRoundedRect(tagX - tagW / 2, tagY - 9, tagW, 18, 9);
+        ctx.fill();
+        ctx.strokeStyle = plat.color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = plat.color;
+        ctx.fillText(plat.rhythmTag, tagX, tagY + 0.5);
+        ctx.restore();
       }
     }
 
