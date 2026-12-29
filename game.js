@@ -707,7 +707,10 @@
         ? 'linear-gradient(90deg, #ff3864, #ff9e00)'
         : 'linear-gradient(90deg, #00f5d4, #4cc9f0)';
     }
-    if (energyNum) energyNum.textContent = pct;
+    if (energyNum) {
+      energyNum.textContent = pct + '%';
+      energyNum.style.color = pct < SWITCH_COST ? '#ff6b6b' : '#00f5d4';
+    }
   }
 
   function winLevel() {
