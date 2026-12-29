@@ -102,6 +102,23 @@
       orbColor: '#fee440',
       hazardColor: '#ff2a6d',
       eqColors: ['#ff4fd8', '#4cc9f0', '#fee440', '#00f5d4']
+    },
+    {
+      name: 'Candy Prism',
+      bpm: 156,
+      speed: 495,
+      skyTop: '#240046',
+      skyMid: '#7b2cbf',
+      skyBottom: '#ff85a1',
+      sunColor: '#72efdd',
+      mountain1: '#3c096c',
+      mountain2: '#1b0036',
+      platformColors: ['#72efdd', '#ff85a1', '#fee440', '#c77dff'],
+      playerColor: '#fee440',
+      playerAccent: '#72efdd',
+      orbColor: '#ff85a1',
+      hazardColor: '#ff006e',
+      eqColors: ['#72efdd', '#ff85a1', '#fee440', '#c77dff']
     }
   ];
 
@@ -329,8 +346,44 @@
       });
     });
 
+    // Additional Candy Prism / Bonus Stage challenges before the Finish Platform
+    let finishX = 3090;
+    if (selectedTrack >= 2) {
+      const extraChallenges = [
+        { x: 3095, y: groundY - 110, w: 175, moveAmp: 24, swayAmp: 24, parity: 1, speedScale: 2, tag: '2× PRISM', msg: 'BONUS: PRISM GAUNTLET!' },
+        { x: 3375, y: groundY - 55, w: 165, moveAmp: 16, swayAmp: 0, parity: 0, speedScale: 1, tag: '1× LAUNCH', msg: null, hasPad: true },
+        { x: 3685, y: groundY - 155, w: 185, moveAmp: 22, swayAmp: 28, parity: 1, speedScale: 2.5, tag: '2.5× HYPER', msg: 'BONUS: HYPER SWAY!' }
+      ];
+      extraChallenges.forEach((ec, idx) => {
+        platforms.push({
+          x: ec.x,
+          y: ec.y,
+          w: ec.w,
+          h: 32,
+          color: ec.speedScale >= 2.5 ? '#fee440' : '#72efdd',
+          pulseOffset: 0,
+          beatParity: ec.parity,
+          moveAmp: ec.moveAmp,
+          swayAmp: ec.swayAmp,
+          speedScale: ec.speedScale,
+          rhythmTag: ec.tag,
+          challengeMsg: ec.msg
+        });
+        if (ec.hasPad) {
+          pads.push({ x: ec.x + ec.w - 60, y: ec.y, w: 50, h: 14, bounceAnim: 0 });
+        }
+        orbs.push({
+          x: ec.x + ec.w * 0.5,
+          y: ec.y - 62,
+          r: 13,
+          collected: false,
+          phase: idx * 0.6
+        });
+      });
+      finishX = 3985;
+    }
+
     // Finish Platform right after the Guided Challenges
-    const finishX = 3090;
     const finishY = groundY - 65;
     platforms.push({
       x: finishX,
