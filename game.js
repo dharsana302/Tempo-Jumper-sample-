@@ -13,6 +13,8 @@
 
   const scoreVal = document.getElementById('score-val');
   const bestVal = document.getElementById('best-val');
+  const energyFill = document.getElementById('energy-fill');
+  const energyNum = document.getElementById('energy-num');
   const comboWrap = document.getElementById('combo-wrap');
   const comboVal = document.getElementById('combo-val');
   const multVal = document.getElementById('mult-val');
@@ -135,6 +137,10 @@
   let maxCombo = 0;
   let perfects = 0;
   let orbsCollected = 0;
+  let energy = 100;
+  const MAX_ENERGY = 100;
+  const SWITCH_COST = 35;
+  const ORB_ENERGY = 20;
 
   let elapsedTime = 0;
   let lastFrameTime = 0;
@@ -241,6 +247,7 @@
     maxCombo = 0;
     perfects = 0;
     orbsCollected = 0;
+    energy = MAX_ENERGY;
     elapsedTime = 0;
     beatTimer = 0;
     beatNumber = 0;
@@ -693,6 +700,14 @@
     } else {
       comboWrap.classList.add('hidden');
     }
+    const pct = Math.max(0, Math.min(100, Math.round(energy)));
+    if (energyFill) {
+      energyFill.style.width = pct + '%';
+      energyFill.style.background = pct < SWITCH_COST
+        ? 'linear-gradient(90deg, #ff3864, #ff9e00)'
+        : 'linear-gradient(90deg, #00f5d4, #4cc9f0)';
+    }
+    if (energyNum) energyNum.textContent = pct;
   }
 
   function winLevel() {
@@ -1103,12 +1118,21 @@
       const touching = Math.abs(pCx - sx) < 42 && Math.abs(pCy - (sy - 14)) < 38;
       if (sw.cooldown <= 0 && touching) {
         sw.cooldown = 0.65;
-        const nextState = !switchStates[sw.group];
-        switchStates[sw.group] = nextState;
-        audio.playOrb(nextState ? 10 : 2);
-        spawnShockwave(sx, sy - 14, nextState ? '#00f5d4' : '#ff6b6b', 95);
-        spawnParticles(sx, sy - 14, nextState ? '#00f5d4' : '#ff6b6b', 14, 240);
-        showJudgment(nextState ? `SWITCH [${sw.group}] ON!` : `SWITCH [${sw.group}] OFF!`, nextState ? '#00f5d4' : '#ff6b6b');
+        if (energy < SWITCH_COST) {
+          showJudgment(`LOW ENERGY! NEED ${SWITCH_COST}%`, '#ff3864');
+          shakeTime = 0.14;
+          shakeStrength = 6;
+          spawnParticles(sx, sy - 14, '#ff3864', 8, 160);
+        } else {
+          energy = Math.max(0, energy - SWITCH_COST);
+          const nextState = !switchStates[sw.group];
+          switchStates[sw.group] = nextState;
+          audio.playOrb(nextState ? 10 : 2);
+          spawnShockwave(sx, sy - 14, nextState ? '#00f5d4' : '#ff6b6b', 95);
+          spawnParticles(sx, sy - 14, nextState ? '#00f5d4' : '#ff6b6b', 14, 240);
+          showJudgment(nextState ? `SWITCH [${sw.group}] ON! -${SWITCH_COST}%` : `SWITCH [${sw.group}] OFF! -${SWITCH_COST}%`, nextState ? '#00f5d4' : '#ff6b6b');
+          updateHUD();
+        }
       }
     }
 
@@ -1144,6 +1168,7 @@
       if (dist < player.size * 0.65 + orb.r) {
         orb.collected = true;
         orbsCollected++;
+        energy = Math.min(MAX_ENERGY, energy + ORB_ENERGY);
         combo++;
         maxCombo = Math.max(maxCombo, combo);
         const pts = 75 * getMultiplier();
