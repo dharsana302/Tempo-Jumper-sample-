@@ -319,8 +319,8 @@
       { x: 1580, y: groundY - 55, w: 195, moveAmp: 22, swayAmp: 0, parity: 0, speedScale: 1, tag: '1× ON-BEAT', msg: 'CHALLENGE 1: 1× ON-BEAT!' },
       { x: 1885, y: groundY - 95, w: 185, moveAmp: 26, swayAmp: 0, parity: 1, speedScale: 1, tag: '1× ALT', msg: null },
       { x: 2180, y: groundY - 65, w: 190, moveAmp: 18, swayAmp: 26, parity: 0, speedScale: 0.75, tag: '¾× SWAY', msg: 'CHALLENGE 2: ¾× SWAY!' },
-      { x: 2495, y: groundY - 105, w: 185, moveAmp: 20, swayAmp: 0, parity: 1, speedScale: 2, tag: '2× DOUBLE', msg: 'CHALLENGE 3: 2× DOUBLE-TIME!' },
-      { x: 2790, y: groundY - 75, w: 195, moveAmp: 22, swayAmp: 18, parity: 0, speedScale: 2, tag: '2× PULSE', msg: null }
+      { x: 2495, y: groundY - 105, w: 185, moveAmp: 20, swayAmp: 0, parity: 1, speedScale: 2, tag: '2× BLINK', msg: 'CHALLENGE 3: BLINK ON BEAT!', blinkGroup: 0 },
+      { x: 2790, y: groundY - 75, w: 195, moveAmp: 22, swayAmp: 18, parity: 0, speedScale: 2, tag: '2× ALT BLINK', msg: null, blinkGroup: 1 }
     ];
     challenges.forEach((ch, idx) => {
       platforms.push({
@@ -334,6 +334,7 @@
         moveAmp: ch.moveAmp,
         swayAmp: ch.swayAmp,
         speedScale: ch.speedScale,
+        blinkGroup: ch.blinkGroup,
         rhythmTag: ch.tag,
         challengeMsg: ch.msg
       });
@@ -776,6 +777,25 @@
     return (beatNumber + beatTimer / beatDur) * platformSpeedMult;
   }
 
+  function getPlatformVisibility(plat) {
+    if (plat.blinkGroup === undefined || plat.blinkGroup === null) {
+      return { solid: true, alpha: 1, warning: false };
+    }
+    const barBeat = beatNumber % 4;
+    const isOn = plat.blinkGroup === 0 ? barBeat < 2 : barBeat >= 2;
+    const beatDur = 60 / currentBpm;
+    const progress = beatTimer / beatDur;
+    const isLastOnBeat = (plat.blinkGroup === 0 && barBeat === 1) || (plat.blinkGroup === 1 && barBeat === 3);
+
+    if (isOn) {
+      const warning = isLastOnBeat && progress > 0.45;
+      const alpha = warning ? 0.55 + Math.sin(elapsedTime * 34) * 0.35 : 1;
+      return { solid: true, alpha, warning };
+    }
+    // Ghost outline while invisible so the player can anticipate its return
+    return { solid: false, alpha: 0.18 + Math.sin(elapsedTime * 12) * 0.05, warning: false };
+  }
+
   function getPlatformX(plat) {
     if (!plat.swayAmp) return plat.x - worldX;
     const scale = plat.speedScale || 1;
@@ -913,6 +933,9 @@
     const prevBottom = prevY + player.size;
 
     for (const plat of platforms) {
+      const vis = getPlatformVisibility(plat);
+      if (!vis.solid) continue;
+
       const sx = getPlatformX(plat);
       const py = getPlatformY(plat);
       const prevPy = plat.lastY !== undefined ? plat.lastY : py;
@@ -1424,10 +1447,25 @@
       if (sx + plat.w < -40 || sx > width + 40) continue;
 
       const py = getPlatformY(plat);
+      const vis = getPlatformVisibility(plat);
+
+      ctx.save();
+      ctx.globalAlpha = vis.alpha;
+      if (!vis.solid) {
+        // Dashed ghost wireframe when disappeared
+        ctx.setLineDash([8, 6]);
+        ctx.strokeStyle = plat.color;
+        ctx.lineWidth = 2.5;
+        drawRoundedRect(sx, py, plat.w, plat.h, 12);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+        continue;
+      }
 
       // Glow underneath
       ctx.save();
-      ctx.shadowColor = plat.color;
+      ctx.shadowColor = vis.warning ? '#ffffff' : plat.color;
       ctx.shadowBlur = 16 + beatPulse * 14;
       ctx.fillStyle = '#141132';
       drawRoundedRect(sx, py, plat.w, plat.h, 12);
@@ -1444,6 +1482,8 @@
       ctx.lineWidth = 2.5;
       drawRoundedRect(sx, py, plat.w, plat.h, 12);
       ctx.stroke();
+
+      ctx.restore();
 
       // Beat equalizer dots along platform side
       const dotCount = Math.floor(plat.w / 38);
