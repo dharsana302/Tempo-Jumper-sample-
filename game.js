@@ -749,7 +749,7 @@
       }
     }
 
-    // Check platform landings (accurate swept top-surface collision synced to visual platform Y)
+    // Check platform landings (rock-solid swept collision preventing tunneling through moving platforms)
     let landed = false;
     const footInset = 8;
     const pLeft = player.x + footInset;
@@ -760,14 +760,21 @@
     for (const plat of platforms) {
       const sx = getPlatformX(plat);
       const py = getPlatformY(plat);
+      const prevPy = plat.lastY !== undefined ? plat.lastY : py;
+      plat.lastY = py;
+
       const horizOverlap = pRight > sx && pLeft < sx + plat.w;
       if (!horizOverlap) continue;
 
-      // One-way top landing: only catch the player when descending across the top surface
-      // (allow a tiny stickiness tolerance if already grounded on this bobbing platform)
-      const wasAbove = prevBottom <= py + 10;
-      const crossedTop = pBottom >= py && pBottom <= py + Math.max(24, player.vy * dt + 14);
-      const stickGrounded = player.grounded && Math.abs(prevBottom - py) <= 10 && player.vy >= 0;
+      const platDeltaY = Math.abs(py - prevPy);
+      const maxPenetration = Math.max(32, Math.abs(player.vy * dt) + platDeltaY + 18);
+
+      // Swept top-surface crossing: catches fast falls AND platforms rising upward into the player
+      const wasAbove = prevBottom <= prevPy + 14;
+      const crossedTop = pBottom >= py - 2 && pBottom <= py + maxPenetration;
+
+      // Grounded stickiness: keeps feet glued when a moving platform dips downward
+      const stickGrounded = player.grounded && prevBottom >= prevPy - 16 && prevBottom <= prevPy + 22 && player.vy >= 0;
 
       if (player.vy >= 0 && ((wasAbove && crossedTop) || stickGrounded)) {
         player.y = py - player.size;
