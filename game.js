@@ -114,6 +114,9 @@
   let beatTimer = 0;
   let beatNumber = 0;
   let beatPulse = 0; // 1 on beat, decays to 0
+  let currentBpm = 110;
+  let currentSpeed = 350;
+  let platformSpeedMult = 1;
   let shakeTime = 0;
   let shakeStrength = 0;
   let judgmentTimer = 0;
@@ -212,6 +215,9 @@
     beatTimer = 0;
     beatNumber = 0;
     beatPulse = 1;
+    currentBpm = track.bpm;
+    currentSpeed = track.speed;
+    platformSpeedMult = 1;
     shakeTime = 0;
     judgmentTimer = 0;
     worldX = 0;
@@ -611,8 +617,8 @@
   }
 
   function getBeatPhase() {
-    const beatDur = 60 / getTrack().bpm;
-    return beatNumber + beatTimer / beatDur;
+    const beatDur = 60 / currentBpm;
+    return (beatNumber + beatTimer / beatDur) * platformSpeedMult;
   }
 
   function getPlatformX(plat) {
@@ -634,9 +640,24 @@
 
   function update(dt) {
     const track = getTrack();
-    const beatDur = 60 / track.bpm;
 
     elapsedTime += dt;
+
+    // Gradually ramp up tempo and platform speed during gameplay
+    if (state === 'playing') {
+      const ramp = Math.min(1, elapsedTime / 90); // full ramp over ~90s
+      currentBpm = track.bpm + ramp * 36;
+      currentSpeed = track.speed * (1 + ramp * 0.45);
+      platformSpeedMult = 1 + ramp * 0.4;
+      audio.bpm = currentBpm;
+      bpmVal.textContent = Math.round(currentBpm);
+    } else {
+      currentBpm = track.bpm;
+      currentSpeed = track.speed;
+      platformSpeedMult = 1;
+    }
+
+    const beatDur = 60 / currentBpm;
 
     // Gentle beat animation even on menu screen
     beatTimer += dt;
@@ -691,7 +712,7 @@
     if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
 
     // Scroll world
-    const dx = track.speed * dt;
+    const dx = currentSpeed * dt;
     worldX += dx;
 
     // Spawn new platforms ahead
