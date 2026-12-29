@@ -183,6 +183,8 @@
   let spikes = [];
   let orbs = [];
   let pads = [];
+  let switches = [];
+  let switchStates = {};
   let particles = [];
   let shockwaves = [];
   let eqBars = [];
@@ -255,6 +257,8 @@
     spikes = [];
     orbs = [];
     pads = [];
+    switches = [];
+    switchStates = { A: false };
     particles = [];
     shockwaves = [];
 
@@ -320,8 +324,8 @@
     const challenges = [
       { x: 1580, y: groundY - 55, w: 195, moveAmp: 22, swayAmp: 0, parity: 0, speedScale: 1, tag: '1× ON-BEAT', msg: 'CHALLENGE 1: 1× ON-BEAT!' },
       { x: 1885, y: groundY - 95, w: 185, moveAmp: 26, swayAmp: 0, parity: 1, speedScale: 1, tag: '1× ALT', msg: null },
-      { x: 2180, y: groundY - 65, w: 190, moveAmp: 18, swayAmp: 26, parity: 0, speedScale: 0.75, tag: '¾× SWAY', msg: 'CHALLENGE 2: ¾× SWAY!' },
-      { x: 2495, y: groundY - 105, w: 185, moveAmp: 20, swayAmp: 0, parity: 1, speedScale: 2, tag: '2× BLINK', msg: 'CHALLENGE 3: BLINK ON BEAT!', blinkGroup: 0 },
+      { x: 2180, y: groundY - 65, w: 190, moveAmp: 18, swayAmp: 26, parity: 0, speedScale: 0.75, tag: '¾× SWAY', msg: 'CHALLENGE 2: HIT SWITCH [A]!', hasSwitch: 'A' },
+      { x: 2495, y: groundY - 105, w: 185, moveAmp: 20, swayAmp: 0, parity: 1, speedScale: 2, tag: 'SWITCH [A]', msg: null, switchGroup: 'A' },
       { x: 2790, y: groundY - 75, w: 195, moveAmp: 22, swayAmp: 18, parity: 0, speedScale: 2, tag: '2× ALT BLINK', msg: null, blinkGroup: 1 }
     ];
     challenges.forEach((ch, idx) => {
@@ -330,16 +334,25 @@
         y: ch.y,
         w: ch.w,
         h: 34,
-        color: ch.speedScale >= 2 ? '#ff4fd8' : track.platformColors[(idx + 2) % track.platformColors.length],
+        color: ch.switchGroup ? '#00f5d4' : (ch.speedScale >= 2 ? '#ff4fd8' : track.platformColors[(idx + 2) % track.platformColors.length]),
         pulseOffset: 0,
         beatParity: ch.parity,
         moveAmp: ch.moveAmp,
         swayAmp: ch.swayAmp,
         speedScale: ch.speedScale,
         blinkGroup: ch.blinkGroup,
+        switchGroup: ch.switchGroup,
         rhythmTag: ch.tag,
         challengeMsg: ch.msg
       });
+      if (ch.hasSwitch) {
+        switches.push({
+          x: ch.x + ch.w * 0.5,
+          y: ch.y,
+          group: ch.hasSwitch,
+          cooldown: 0
+        });
+      }
       orbs.push({
         x: ch.x + ch.w * 0.5,
         y: ch.y - 62,
@@ -780,6 +793,11 @@
   }
 
   function getPlatformVisibility(plat) {
+    // Switch-controlled platforms
+    if (plat.switchGroup) {
+      const isOn = !!switchStates[plat.switchGroup];
+      return { solid: isOn, alpha: isOn ? 1 : 0.22, warning: false };
+    }
     if (plat.blinkGroup === undefined || plat.blinkGroup === null) {
       return { solid: true, alpha: 1, warning: false };
     }
@@ -1074,6 +1092,22 @@
       t.size *= 0.96;
     });
 
+    // Switches collision (toggle linked platforms)
+    for (const sw of switches) {
+      if (sw.cooldown > 0) sw.cooldown = Math.max(0, sw.cooldown - dt);
+      const sx = sw.x - worldX;
+      const dist = Math.hypot(player.x + player.size / 2 - sx, player.y + player.size * 0.7 - (sw.y - 16));
+      if (sw.cooldown <= 0 && dist < 38) {
+        sw.cooldown = 0.65;
+        const nextState = !switchStates[sw.group];
+        switchStates[sw.group] = nextState;
+        audio.playOrb(nextState ? 10 : 2);
+        spawnShockwave(sx, sw.y - 14, nextState ? '#00f5d4' : '#ff6b6b', 95);
+        spawnParticles(sx, sw.y - 14, nextState ? '#00f5d4' : '#ff6b6b', 14, 240);
+        showJudgment(nextState ? `SWITCH [${sw.group}] ON!` : `SWITCH [${sw.group}] OFF!`, nextState ? '#00f5d4' : '#ff6b6b');
+      }
+    }
+
     // Bounce pads collision
     for (const pad of pads) {
       const px = pad.x - worldX;
@@ -1145,6 +1179,7 @@
     spikes = spikes.filter((s) => s.x + 60 > cutoff);
     orbs = orbs.filter((o) => !o.collected && o.x + 60 > cutoff);
     pads = pads.filter((p) => p.x + p.w > cutoff);
+    switches = switches.filter((sw) => sw.x + 60 > cutoff);
 
     // Update particles & shockwaves
     particles.forEach((pt) => {
@@ -1553,6 +1588,31 @@
         ctx.fillText(plat.rhythmTag, tagX, tagY + 0.5);
         ctx.restore();
       }
+    }
+
+    // Draw switches
+    for (const sw of switches) {
+      const sx = sw.x - worldX;
+      const isOn = !!switchStates[sw.group];
+      const swColor = isOn ? '#00f5d4' : '#ff6b6b';
+      ctx.save();
+      // Base pad
+      ctx.fillStyle = '#1b1640';
+      drawRoundedRect(sx - 22, sw.y - 10, 44, 10, 5);
+      ctx.fill();
+      // Glowing button top
+      ctx.shadowColor = swColor;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = swColor;
+      drawRoundedRect(sx - 16, sw.y - (isOn ? 14 : 20), 32, isOn ? 8 : 12, 4);
+      ctx.fill();
+      // Label
+      ctx.shadowBlur = 0;
+      ctx.font = '800 10px Segoe UI, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(sw.group, sx, sw.y - 26);
+      ctx.restore();
     }
 
     // Draw bounce pads
