@@ -242,7 +242,8 @@
       pulseOffset: 0,
       beatParity: 0,
       moveAmp: 0,
-      swayAmp: 0
+      swayAmp: 0,
+      visited: true
     });
 
     // Welcome orbs on runway
@@ -786,6 +787,18 @@
           player.doubleFlip = 0;
           spawnParticles(player.x + player.size / 2, py, plat.color, 8, 150);
           spawnParticles(player.x + player.size / 2, py, '#ffffff', 5, 110);
+
+          // Award points whenever the player lands on a new platform
+          if (!plat.visited) {
+            plat.visited = true;
+            combo++;
+            maxCombo = Math.max(maxCombo, combo);
+            const pts = 50 * getMultiplier();
+            score += pts;
+            showJudgment('+' + pts + ' LANDED!', plat.color);
+            spawnShockwave(player.x + player.size / 2, py, plat.color, 68);
+            updateHUD();
+          }
         }
         landed = true;
         player.jumpsLeft = 2;
