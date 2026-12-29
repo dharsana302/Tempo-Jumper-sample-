@@ -987,6 +987,8 @@
       if (!vis.solid) continue;
 
       const sx = getPlatformX(plat);
+      const prevSx = plat.lastX !== undefined ? plat.lastX : sx;
+      plat.lastX = sx;
       const py = getPlatformY(plat);
       const prevPy = plat.lastY !== undefined ? plat.lastY : py;
       plat.lastY = py;
@@ -1005,6 +1007,13 @@
       const stickGrounded = player.grounded && prevBottom >= prevPy - 16 && prevBottom <= prevPy + 22 && player.vy >= 0;
 
       if (player.vy >= 0 && ((wasAbove && crossedTop) || stickGrounded)) {
+        // Carry player horizontally with rhythm-driven moving platforms
+        if (player.grounded && plat.swayAmp) {
+          player.x += (sx - prevSx) + dx;
+          const minX = 24;
+          const maxX = Math.max(minX, width - player.size - 24);
+          player.x = Math.max(minX, Math.min(maxX, player.x));
+        }
         player.y = py - player.size;
         player.vy = 0;
         if (!player.grounded) {
@@ -1528,6 +1537,28 @@
 
       const py = getPlatformY(plat);
       const vis = getPlatformVisibility(plat);
+
+      // Draw glowing horizontal rail showing full beat-synchronized sway range
+      if (plat.swayAmp) {
+        const railLeft = plat.x - worldX - plat.swayAmp + 16;
+        const railRight = plat.x - worldX + plat.w + plat.swayAmp - 16;
+        const railY = py + plat.h * 0.5;
+        ctx.save();
+        ctx.strokeStyle = plat.color + '44';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(railLeft, railY);
+        ctx.lineTo(railRight, railY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = plat.color + '88';
+        ctx.beginPath();
+        ctx.arc(railLeft, railY, 4, 0, Math.PI * 2);
+        ctx.arc(railRight, railY, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       ctx.save();
       ctx.globalAlpha = vis.alpha;
