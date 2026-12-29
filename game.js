@@ -123,7 +123,7 @@
     x: 200,
     y: 0,
     vy: 0,
-    size: 42,
+    size: 46,
     rotation: 0,
     grounded: false,
     jumpsLeft: 2,
@@ -131,6 +131,12 @@
     jumpBuffer: 0,
     squashX: 1,
     squashY: 1,
+    runPhase: 0,
+    landAnim: 0,
+    doubleFlip: 0,
+    blinkTimer: 2.2,
+    isBlinking: false,
+    scarf: [],
     trail: []
   };
 
@@ -248,6 +254,15 @@
     player.jumpBuffer = 0;
     player.squashX = 1;
     player.squashY = 1;
+    player.runPhase = 0;
+    player.landAnim = 0;
+    player.doubleFlip = 0;
+    player.blinkTimer = 2.2;
+    player.isBlinking = false;
+    player.scarf = [];
+    for (let i = 0; i < 6; i++) {
+      player.scarf.push({ x: player.x - i * 8, y: player.y + 18 });
+    }
     player.trail = [];
 
     bpmVal.textContent = track.bpm;
@@ -428,10 +443,11 @@
     } else if (player.jumpsLeft > 0) {
       player.vy = DOUBLE_JUMP_FORCE;
       player.jumpsLeft--;
-      player.squashX = 0.76;
-      player.squashY = 1.28;
+      player.squashX = 0.72;
+      player.squashY = 1.32;
+      player.doubleFlip = 1;
       audio.playJump(true);
-      spawnShockwave(player.x + player.size / 2, player.y + player.size / 2, getTrack().playerAccent, 72);
+      spawnShockwave(player.x + player.size / 2, player.y + player.size / 2, getTrack().playerAccent, 76);
       evaluateBeatTiming();
       return true;
     }
@@ -614,9 +630,12 @@
           player.y = plat.y - player.size;
           player.vy = 0;
           if (!player.grounded) {
-            player.squashX = 1.26;
-            player.squashY = 0.76;
-            spawnParticles(player.x + player.size / 2, plat.y, plat.color, 6, 130);
+            player.squashX = 1.3;
+            player.squashY = 0.72;
+            player.landAnim = 1;
+            player.doubleFlip = 0;
+            spawnParticles(player.x + player.size / 2, plat.y, plat.color, 8, 150);
+            spawnParticles(player.x + player.size / 2, plat.y, '#ffffff', 5, 110);
           }
           landed = true;
           player.jumpsLeft = 2;
@@ -628,15 +647,57 @@
     player.grounded = landed;
 
     // Squash & stretch recovery
-    player.squashX += (1 - player.squashX) * Math.min(1, dt * 14);
-    player.squashY += (1 - player.squashY) * Math.min(1, dt * 14);
+    player.squashX += (1 - player.squashX) * Math.min(1, dt * 13);
+    player.squashY += (1 - player.squashY) * Math.min(1, dt * 13);
 
-    // Rotation
+    // Smooth landing dip recovery
+    player.landAnim = Math.max(0, player.landAnim - dt * 5.2);
+
+    // Run cycle synced to track speed
     if (player.grounded) {
-      const nearest = Math.round(player.rotation / (Math.PI / 2)) * (Math.PI / 2);
-      player.rotation += (nearest - player.rotation) * Math.min(1, dt * 18);
+      player.runPhase += dt * (track.speed / 28);
+      // Slight rhythmic forward lean while running
+      const targetRot = 0.1 + Math.sin(player.runPhase) * 0.04;
+      player.rotation += (targetRot - player.rotation) * Math.min(1, dt * 14);
     } else {
-      player.rotation += dt * 7.2;
+      if (player.doubleFlip > 0) {
+        player.doubleFlip = Math.max(0, player.doubleFlip - dt * 3.1);
+        player.rotation = (1 - player.doubleFlip) * Math.PI * 2;
+      } else {
+        // Smooth pitch based on vertical velocity
+        const targetRot = Math.max(-0.28, Math.min(0.32, player.vy * 0.00038));
+        player.rotation += (targetRot - player.rotation) * Math.min(1, dt * 10);
+      }
+    }
+
+    // Natural eye blink
+    player.blinkTimer -= dt;
+    if (player.blinkTimer <= 0) {
+      if (player.isBlinking) {
+        player.isBlinking = false;
+        player.blinkTimer = 1.8 + Math.random() * 2.6;
+      } else {
+        player.isBlinking = true;
+        player.blinkTimer = 0.11;
+      }
+    }
+
+    // Flowing scarf physics
+    const scarfAnchorX = player.x + player.size * 0.42;
+    const scarfAnchorY = player.y + player.size * 0.46 + (player.grounded ? Math.abs(Math.sin(player.runPhase)) * -3 : 0);
+    if (player.scarf.length === 0) {
+      for (let i = 0; i < 6; i++) {
+        player.scarf.push({ x: scarfAnchorX - i * 8, y: scarfAnchorY });
+      }
+    }
+    player.scarf[0].x = scarfAnchorX;
+    player.scarf[0].y = scarfAnchorY;
+    for (let i = 1; i < player.scarf.length; i++) {
+      const prev = player.scarf[i - 1];
+      const curr = player.scarf[i];
+      curr.x += (prev.x - 10 - curr.x) * Math.min(1, dt * 20);
+      const wave = Math.sin(elapsedTime * 16 - i * 0.85) * (2.5 + beatPulse * 3);
+      curr.y += (prev.y + wave - (player.vy * 0.008) - curr.y) * Math.min(1, dt * 16);
     }
 
     // Player trail
@@ -839,6 +900,189 @@
     ctx.closePath();
   }
 
+  function drawLimb(x, y, angle, length, thickness, color, shoeColor = null) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = thickness;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, length);
+    ctx.stroke();
+
+    if (shoeColor) {
+      ctx.fillStyle = shoeColor;
+      drawRoundedRect(-thickness * 0.55, length - 2, thickness * 1.9, 7, 3.5);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPlayerCharacter(track) {
+    const cx = player.x + player.size / 2;
+    const bottomY = player.y + player.size;
+
+    // Ground contact shadow when close to ground
+    if (player.grounded) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(cx, bottomY + 1, 18 * player.squashX, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Dynamic bobbing & crouch for run/landing
+    const runBob = player.grounded ? Math.abs(Math.sin(player.runPhase)) * -4.5 : 0;
+    const crouchY = player.landAnim * 6;
+
+    // Limb angles based on movement state
+    let leftLeg = 0;
+    let rightLeg = 0;
+    let leftArm = 0;
+    let rightArm = 0;
+
+    if (player.grounded) {
+      const swing = Math.sin(player.runPhase);
+      leftLeg = swing * 0.82;
+      rightLeg = -swing * 0.82;
+      leftArm = -swing * 0.72;
+      rightArm = swing * 0.72;
+      // Blend toward crouch on landing
+      if (player.landAnim > 0.05) {
+        leftLeg = leftLeg * (1 - player.landAnim) - 0.55 * player.landAnim;
+        rightLeg = rightLeg * (1 - player.landAnim) + 0.55 * player.landAnim;
+        leftArm = leftArm * (1 - player.landAnim) + 0.85 * player.landAnim;
+        rightArm = rightArm * (1 - player.landAnim) - 0.85 * player.landAnim;
+      }
+    } else if (player.vy < 0) {
+      // Rising jump pose (energetic knee tuck & arms up)
+      leftLeg = -0.65;
+      rightLeg = 0.78;
+      leftArm = -1.6;
+      rightArm = -1.1;
+    } else {
+      // Falling pose (arms out, legs ready to land)
+      leftLeg = 0.48;
+      rightLeg = -0.38;
+      leftArm = -2.0;
+      rightArm = -0.65;
+    }
+
+    ctx.save();
+    // Pivot near feet for crisp squash-and-stretch on landing
+    ctx.translate(cx, bottomY);
+    ctx.scale(player.squashX, player.squashY);
+    ctx.translate(0, -player.size * 0.5 + runBob + crouchY);
+    ctx.rotate(player.rotation);
+
+    const bodyColor = track.playerColor;
+    const accentColor = track.playerAccent;
+
+    // Back arm & back leg
+    drawLimb(-2, 6, leftLeg, 15, 6.5, '#1e1945', accentColor);
+    drawLimb(-3, -5, leftArm, 13, 5.5, '#2b245c');
+
+    // Torso / Jacket
+    ctx.save();
+    ctx.shadowColor = bodyColor;
+    ctx.shadowBlur = 16 + beatPulse * 10;
+    ctx.fillStyle = accentColor;
+    drawRoundedRect(-11, -7, 22, 19, 8);
+    ctx.fill();
+    ctx.restore();
+
+    // Glowing rhythm core on chest
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(3, 2, 3.2 + beatPulse * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Front leg
+    drawLimb(2, 6, rightLeg, 15, 6.5, '#2e2763', bodyColor);
+
+    // Head
+    ctx.save();
+    ctx.translate(1, -15);
+    ctx.shadowColor = bodyColor;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#fff8f0';
+    ctx.beginPath();
+    ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Headphone band & ear cup
+    ctx.save();
+    ctx.translate(1, -15);
+    ctx.strokeStyle = bodyColor;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, -1, 13.5, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.ellipse(-8.5, 1, 4.5, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-8.5, 1, 1.8 + beatPulse * 0.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes (blink / happy jump squint / normal)
+    ctx.fillStyle = '#181438';
+    ctx.strokeStyle = '#181438';
+    ctx.lineWidth = 2;
+    if (player.isBlinking) {
+      ctx.beginPath();
+      ctx.moveTo(1, -1);
+      ctx.lineTo(5, -1);
+      ctx.moveTo(7.5, -1);
+      ctx.lineTo(11, -1);
+      ctx.stroke();
+    } else if (!player.grounded && player.vy < -150) {
+      // Happy upward arcs when jumping
+      ctx.beginPath();
+      ctx.arc(3, 0, 2.2, Math.PI, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(9, 0, 2.2, Math.PI, 0);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(3, -1, 2.3, 0, Math.PI * 2);
+      ctx.arc(9, -1, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(3.8, -1.8, 0.9, 0, Math.PI * 2);
+      ctx.arc(9.8, -1.8, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rosy cheek
+    ctx.fillStyle = 'rgba(255, 107, 150, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(2, 4, 2.6, 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Smile
+    ctx.strokeStyle = '#181438';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(6.5, 3, 2.8, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+    ctx.restore();
+
+    // Front arm
+    drawLimb(3, -4, rightArm, 13, 5.5, bodyColor);
+
+    ctx.restore();
+  }
+
   function draw() {
     const track = getTrack();
 
@@ -983,44 +1227,26 @@
       ctx.restore();
     }
 
-    // Draw player (cute glowing rhythm cube)
-    ctx.save();
-    ctx.translate(player.x + player.size / 2, player.y + player.size / 2);
-    ctx.rotate(player.rotation);
-    ctx.scale(player.squashX, player.squashY);
+    // Draw flowing scarf trail behind player
+    if (player.scarf.length > 1) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 0; i < player.scarf.length - 1; i++) {
+        const a = player.scarf[i];
+        const b = player.scarf[i + 1];
+        ctx.strokeStyle = i % 2 === 0 ? track.playerAccent : track.playerColor;
+        ctx.lineWidth = Math.max(3, 11 - i * 1.4);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
-    ctx.shadowColor = track.playerColor;
-    ctx.shadowBlur = 20 + beatPulse * 10;
-    ctx.fillStyle = track.playerColor;
-    drawRoundedRect(-player.size / 2, -player.size / 2, player.size, player.size, 10);
-    ctx.fill();
-
-    // Inner accent stripe
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = track.playerAccent;
-    drawRoundedRect(-player.size / 2 + 6, -player.size / 2 + 6, player.size - 12, player.size - 12, 6);
-    ctx.fill();
-
-    // Expressive eyes
-    ctx.fillStyle = '#141132';
-    ctx.beginPath();
-    ctx.arc(6, -5, 4, 0, Math.PI * 2);
-    ctx.arc(14, -5, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(7.5, -6.5, 1.5, 0, Math.PI * 2);
-    ctx.arc(15.5, -6.5, 1.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Little smile
-    ctx.strokeStyle = '#141132';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(10, 3, 5, 0.15, Math.PI - 0.15);
-    ctx.stroke();
-
-    ctx.restore();
+    // Draw articulated animated character
+    drawPlayerCharacter(track);
 
     // Draw particles
     for (const pt of particles) {
