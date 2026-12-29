@@ -370,44 +370,44 @@
       });
     });
 
-    // Additional Candy Prism / Bonus Stage challenges before the Finish Platform
+    // Additional Tempo Gauntlet sequence before the Finish Platform (changing tempo + mixed mechanics)
     let finishX = 3090;
-    if (selectedTrack >= 2) {
-      const extraChallenges = [
-        { x: 3095, y: groundY - 110, w: 175, moveAmp: 24, swayAmp: 24, parity: 1, speedScale: 2, tag: '2× PRISM', msg: 'BONUS: PRISM GAUNTLET!' },
-        { x: 3375, y: groundY - 55, w: 165, moveAmp: 16, swayAmp: 0, parity: 0, speedScale: 1, tag: '1× LAUNCH', msg: null, hasPad: true },
-        { x: 3685, y: groundY - 155, w: 185, moveAmp: 22, swayAmp: 28, parity: 1, speedScale: 2.5, tag: '2.5× HYPER', msg: 'BONUS: HYPER SWAY!' }
-      ];
-      extraChallenges.forEach((ec, idx) => {
-        platforms.push({
-          x: ec.x,
-          y: ec.y,
-          w: ec.w,
-          h: 32,
-          color: ec.speedScale >= 2.5 ? '#fee440' : '#72efdd',
-          pulseOffset: 0,
-          beatParity: ec.parity,
-          moveAmp: ec.moveAmp,
-          swayAmp: ec.swayAmp,
-          speedScale: ec.speedScale,
-          rhythmTag: ec.tag,
-          challengeMsg: ec.msg
-        });
-        if (ec.hasPad) {
-          pads.push({ x: ec.x + ec.w - 60, y: ec.y, w: 50, h: 14, bounceAnim: 0 });
-        }
-        orbs.push({
-          x: ec.x + ec.w * 0.5,
-          y: ec.y - 62,
-          r: 13,
-          collected: false,
-          phase: idx * 0.6
-        });
+    const gauntletStart = selectedTrack >= 2 ? 3095 : 3090;
+    const gauntlet = [
+      { x: gauntletStart, y: groundY - 105, w: 175, moveAmp: 18, swayAmp: 20, parity: 0, speedScale: 0.5, tag: '½× CALM', msg: 'TEMPO GAUNTLET: ½× → 2.5×!' },
+      { x: gauntletStart + 270, y: groundY - 135, w: 165, moveAmp: 22, swayAmp: 28, parity: 1, speedScale: 1, tag: '1× SWAY', msg: null },
+      { x: gauntletStart + 545, y: groundY - 90, w: 160, moveAmp: 16, swayAmp: 0, parity: 0, speedScale: 1.5, crumbleDuration: 1.15, tag: '1.5× TEMP!', msg: 'FAST TEMP! KEEP MOVING!' },
+      { x: gauntletStart + 810, y: groundY - 140, w: 170, moveAmp: 20, swayAmp: 0, parity: 1, speedScale: 2, blinkGroup: 0, tag: '2× BLINK', msg: null },
+      { x: gauntletStart + 1085, y: groundY - 100, w: 175, moveAmp: 24, swayAmp: 26, parity: 0, speedScale: 2.5, tag: '2.5× HYPER', msg: 'FINAL PUSH: 2.5× HYPER!' }
+    ];
+    gauntlet.forEach((gt, idx) => {
+      platforms.push({
+        x: gt.x,
+        y: gt.y,
+        w: gt.w,
+        h: 32,
+        color: gt.crumbleDuration ? '#ff9e00' : (gt.speedScale >= 2 ? '#ff4fd8' : (gt.speedScale <= 0.5 ? '#4cc9f0' : '#06d6a0')),
+        pulseOffset: 0,
+        beatParity: gt.parity,
+        moveAmp: gt.moveAmp,
+        swayAmp: gt.swayAmp,
+        speedScale: gt.speedScale,
+        blinkGroup: gt.blinkGroup,
+        crumbleDuration: gt.crumbleDuration,
+        rhythmTag: gt.tag,
+        challengeMsg: gt.msg
       });
-      finishX = 3985;
-    }
+      orbs.push({
+        x: gt.x + gt.w * 0.5,
+        y: gt.y - 60,
+        r: 13,
+        collected: false,
+        phase: idx * 0.65
+      });
+    });
+    finishX = gauntletStart + 1370;
 
-    // Finish Platform right after the Guided Challenges
+    // Finish Platform right after the Tempo Gauntlet
     const finishY = groundY - 65;
     platforms.push({
       x: finishX,
