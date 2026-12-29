@@ -578,6 +578,10 @@
     startScreen.classList.remove('hidden');
   }
 
+  function getPlatformY(plat) {
+    return plat.y + Math.sin(elapsedTime * 6 + (plat.pulseOffset || 0)) * 1.5;
+  }
+
   function update(dt) {
     const track = getTrack();
     const beatDur = 60 / track.bpm;
@@ -674,32 +678,41 @@
       }
     }
 
-    // Check platform landings
+    // Check platform landings (accurate swept top-surface collision synced to visual platform Y)
     let landed = false;
-    const pLeft = player.x + 6;
-    const pRight = player.x + player.size - 6;
+    const footInset = 8;
+    const pLeft = player.x + footInset;
+    const pRight = player.x + player.size - footInset;
     const pBottom = player.y + player.size;
     const prevBottom = prevY + player.size;
 
     for (const plat of platforms) {
       const sx = plat.x - worldX;
-      if (pRight > sx && pLeft < sx + plat.w) {
-        if (player.vy >= 0 && prevBottom <= plat.y + 16 && pBottom >= plat.y) {
-          player.y = plat.y - player.size;
-          player.vy = 0;
-          if (!player.grounded) {
-            player.squashX = 1.3;
-            player.squashY = 0.72;
-            player.landAnim = 1;
-            player.doubleFlip = 0;
-            spawnParticles(player.x + player.size / 2, plat.y, plat.color, 8, 150);
-            spawnParticles(player.x + player.size / 2, plat.y, '#ffffff', 5, 110);
-          }
-          landed = true;
-          player.jumpsLeft = 2;
-          player.coyoteTime = 0.1;
-          break;
+      const py = getPlatformY(plat);
+      const horizOverlap = pRight > sx && pLeft < sx + plat.w;
+      if (!horizOverlap) continue;
+
+      // One-way top landing: only catch the player when descending across the top surface
+      // (allow a tiny stickiness tolerance if already grounded on this bobbing platform)
+      const wasAbove = prevBottom <= py + 10;
+      const crossedTop = pBottom >= py && pBottom <= py + Math.max(24, player.vy * dt + 14);
+      const stickGrounded = player.grounded && Math.abs(prevBottom - py) <= 10 && player.vy >= 0;
+
+      if (player.vy >= 0 && ((wasAbove && crossedTop) || stickGrounded)) {
+        player.y = py - player.size;
+        player.vy = 0;
+        if (!player.grounded) {
+          player.squashX = 1.3;
+          player.squashY = 0.72;
+          player.landAnim = 1;
+          player.doubleFlip = 0;
+          spawnParticles(player.x + player.size / 2, py, plat.color, 8, 150);
+          spawnParticles(player.x + player.size / 2, py, '#ffffff', 5, 110);
         }
+        landed = true;
+        player.jumpsLeft = 2;
+        player.coyoteTime = 0.1;
+        break;
       }
     }
     player.grounded = landed;
@@ -1159,8 +1172,7 @@
       const sx = plat.x - worldX;
       if (sx + plat.w < -40 || sx > width + 40) continue;
 
-      const pulseY = Math.sin(elapsedTime * 6 + plat.pulseOffset) * 1.5;
-      const py = plat.y + pulseY;
+      const py = getPlatformY(plat);
 
       // Glow underneath
       ctx.save();
