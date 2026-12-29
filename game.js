@@ -122,6 +122,7 @@
   const player = {
     x: 200,
     y: 0,
+    vx: 0,
     vy: 0,
     size: 46,
     rotation: 0,
@@ -138,6 +139,12 @@
     isBlinking: false,
     scarf: [],
     trail: []
+  };
+
+  // Input state for left/right movement
+  const keys = {
+    left: false,
+    right: false
   };
 
   // World entities
@@ -245,8 +252,12 @@
       spawnChunk();
     }
 
+    player.x = Math.min(Math.max(width * 0.22, 110), 260);
     player.y = groundY - player.size;
+    player.vx = 0;
     player.vy = 0;
+    keys.left = false;
+    keys.right = false;
     player.rotation = 0;
     player.grounded = true;
     player.jumpsLeft = 2;
@@ -634,6 +645,21 @@
       spawnChunk();
     }
 
+    // Horizontal left/right keyboard movement
+    const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const targetVx = moveDir * 320;
+    player.vx += (targetVx - player.vx) * Math.min(1, dt * 14);
+    player.x += player.vx * dt;
+    const minX = 24;
+    const maxX = Math.max(minX, width - player.size - 24);
+    if (player.x < minX) {
+      player.x = minX;
+      player.vx = 0;
+    } else if (player.x > maxX) {
+      player.x = maxX;
+      player.vx = 0;
+    }
+
     // Player physics
     const prevY = player.y;
     player.vy += GRAVITY * dt;
@@ -685,11 +711,12 @@
     // Smooth landing dip recovery
     player.landAnim = Math.max(0, player.landAnim - dt * 5.2);
 
-    // Run cycle synced to track speed
+    // Run cycle synced to track speed + player horizontal movement
     if (player.grounded) {
-      player.runPhase += dt * (track.speed / 28);
-      // Slight rhythmic forward lean while running
-      const targetRot = 0.1 + Math.sin(player.runPhase) * 0.04;
+      const moveSpeed = Math.max(120, track.speed + player.vx * 0.55);
+      player.runPhase += dt * (moveSpeed / 28);
+      // Slight rhythmic forward lean while running (reacts to left/right input)
+      const targetRot = 0.08 + player.vx * 0.00045 + Math.sin(player.runPhase) * 0.04;
       player.rotation += (targetRot - player.rotation) * Math.min(1, dt * 14);
     } else {
       if (player.doubleFlip > 0) {
@@ -1333,7 +1360,11 @@
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      keys.left = true;
+    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      keys.right = true;
+    } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       if (!e.repeat) {
         triggerJumpInput();
@@ -1347,6 +1378,14 @@
       muteBtn.textContent = muted ? '🔇' : '🔊';
     } else if (e.code === 'KeyR' && state === 'gameover') {
       startGame();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      keys.left = false;
+    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      keys.right = false;
     }
   });
 
