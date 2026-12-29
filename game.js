@@ -226,20 +226,23 @@
     const groundY = height * 0.72;
     lastPlatY = groundY;
 
-    // Starting wide runway platform
+    // Starting wide runway platform (steady, no movement)
     platforms.push({
       x: -100,
       y: groundY,
-      w: 980,
+      w: 620,
       h: 44,
       color: track.platformColors[0],
-      pulseOffset: 0
+      pulseOffset: 0,
+      beatParity: 0,
+      moveAmp: 0,
+      swayAmp: 0
     });
 
     // Welcome orbs on runway
     for (let i = 0; i < 3; i++) {
       orbs.push({
-        x: 420 + i * 95,
+        x: 310 + i * 95,
         y: groundY - 58,
         r: 13,
         collected: false,
@@ -247,7 +250,36 @@
       });
     }
 
-    nextSpawnX = 960;
+    // Gentle, slowly moving tutorial platforms to teach the rhythm mechanic
+    const tutPlatforms = [
+      { x: 630, y: groundY - 10, w: 220, moveAmp: 12, swayAmp: 0, parity: 0, speedScale: 0.5 },
+      { x: 950, y: groundY - 45, w: 210, moveAmp: 16, swayAmp: 0, parity: 1, speedScale: 0.5 },
+      { x: 1265, y: groundY - 70, w: 205, moveAmp: 14, swayAmp: 14, parity: 0, speedScale: 0.5 }
+    ];
+    tutPlatforms.forEach((tp, idx) => {
+      platforms.push({
+        x: tp.x,
+        y: tp.y,
+        w: tp.w,
+        h: 36,
+        color: track.platformColors[(idx + 1) % track.platformColors.length],
+        pulseOffset: 0,
+        beatParity: tp.parity,
+        moveAmp: tp.moveAmp,
+        swayAmp: tp.swayAmp,
+        speedScale: tp.speedScale
+      });
+      orbs.push({
+        x: tp.x + tp.w * 0.5,
+        y: tp.y - 60,
+        r: 13,
+        collected: false,
+        phase: idx * 0.9
+      });
+    });
+
+    nextSpawnX = 1540;
+    lastPlatY = groundY - 70;
     while (nextSpawnX < width + 1200) {
       spawnChunk();
     }
@@ -585,16 +617,18 @@
 
   function getPlatformX(plat) {
     if (!plat.swayAmp) return plat.x - worldX;
-    const phase = getBeatPhase() * Math.PI * 0.5 + (plat.pulseOffset || 0);
+    const scale = plat.speedScale || 1;
+    const phase = getBeatPhase() * scale * Math.PI * 0.5 + (plat.pulseOffset || 0);
     return plat.x - worldX + Math.sin(phase) * plat.swayAmp;
   }
 
   function getPlatformY(plat) {
-    const phase = getBeatPhase();
+    const scale = plat.speedScale || 1;
+    const phase = getBeatPhase() * scale;
     const polarity = plat.beatParity ? 1 : -1;
     // Rhythmic vertical wave locked to the music beat + crisp beat kick
     const beatWave = Math.sin(phase * Math.PI + (plat.pulseOffset || 0)) * (plat.moveAmp || 8) * polarity;
-    const beatKick = beatPulse * (plat.beatParity ? -6 : 4);
+    const beatKick = beatPulse * (plat.moveAmp === 0 ? 0 : (plat.beatParity ? -6 : 4));
     return plat.y + beatWave + beatKick;
   }
 
