@@ -634,23 +634,25 @@
     const ratio = distToBeat / (beatDur * 0.5); // 0 = exact beat, 1 = exact off-beat
 
     if (ratio < 0.24) {
-      // PERFECT!
+      // PERFECT! Restores energy for switches
       combo++;
       perfects++;
       maxCombo = Math.max(maxCombo, combo);
+      energy = Math.min(MAX_ENERGY, energy + 12);
       const pts = 100 * getMultiplier();
       score += pts;
-      showJudgment('PERFECT! +' + pts, '#ffd166');
+      showJudgment('PERFECT! +' + pts + '  +12%⚡', '#ffd166');
       spawnShockwave(player.x + player.size / 2, player.y + player.size / 2, '#ffd166', 110);
       spawnParticles(player.x + player.size / 2, player.y + player.size, '#ffd166', 14, 280);
       audio.playPerfect();
     } else if (ratio < 0.44) {
-      // GREAT!
+      // GREAT! Restores a bit of energy
       combo++;
       maxCombo = Math.max(maxCombo, combo);
+      energy = Math.min(MAX_ENERGY, energy + 6);
       const pts = 50 * getMultiplier();
       score += pts;
-      showJudgment('GREAT! +' + pts, '#06d6a0');
+      showJudgment('GREAT! +' + pts + '  +6%⚡', '#06d6a0');
       spawnShockwave(player.x + player.size / 2, player.y + player.size / 2, '#06d6a0', 80);
       spawnParticles(player.x + player.size / 2, player.y + player.size, '#06d6a0', 9, 210);
     } else {
@@ -1151,19 +1153,24 @@
       const touching = Math.abs(pCx - sx) < 42 && Math.abs(pCy - (sy - 14)) < 38;
       if (sw.cooldown <= 0 && touching) {
         sw.cooldown = 0.65;
-        if (energy < SWITCH_COST) {
-          showJudgment(`LOW ENERGY! NEED ${SWITCH_COST}%`, '#ff3864');
+        const beatDur = 60 / currentBpm;
+        const distToBeat = Math.min(beatTimer, beatDur - beatTimer);
+        const onBeat = distToBeat / (beatDur * 0.5) < 0.35;
+        const cost = onBeat ? 20 : SWITCH_COST;
+        if (energy < cost) {
+          showJudgment(`LOW ENERGY! NEED ${cost}%`, '#ff3864');
           shakeTime = 0.14;
           shakeStrength = 6;
           spawnParticles(sx, sy - 14, '#ff3864', 8, 160);
         } else {
-          energy = Math.max(0, energy - SWITCH_COST);
+          energy = Math.max(0, energy - cost);
           const nextState = !switchStates[sw.group];
           switchStates[sw.group] = nextState;
           audio.playOrb(nextState ? 10 : 2);
           spawnShockwave(sx, sy - 14, nextState ? '#00f5d4' : '#ff6b6b', 95);
           spawnParticles(sx, sy - 14, nextState ? '#00f5d4' : '#ff6b6b', 14, 240);
-          showJudgment(nextState ? `SWITCH [${sw.group}] ON! -${SWITCH_COST}%` : `SWITCH [${sw.group}] OFF! -${SWITCH_COST}%`, nextState ? '#00f5d4' : '#ff6b6b');
+          const bonusTag = onBeat ? ' (ON-BEAT!)' : '';
+          showJudgment(`SWITCH [${sw.group}] ${nextState ? 'ON' : 'OFF'}! -${cost}%⚡${bonusTag}`, nextState ? '#00f5d4' : '#ff6b6b');
           updateHUD();
         }
       }
